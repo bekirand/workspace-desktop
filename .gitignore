@@ -1,0 +1,11 @@
+/dist/
+/Test-*/
+/SetupSource/Payload-*
+/SetupSource/Lab.exe
+/WorkspaceDesktop-Setup.exe
+/WorkspaceDesktop/*.json*
+*.log
+*.bak
+*.pdb
+*.user
+.vs/

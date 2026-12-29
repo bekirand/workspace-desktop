@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="119" height="26" viewBox="0 0 119 26" role="img" aria-label="Windows x64">
+  <title>Windows x64</title>
+  <rect x=".5" y=".5" width="118" height="25" rx="5" fill="#11253f" stroke="#34516f"/>
+  <g transform="translate(8 5)" color="#95baff" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path fill="currentColor" stroke="none" d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/>
+  </g>
+  <text x="31" y="17.5" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#f3f8ff">Windows x64</text>
+</svg>
