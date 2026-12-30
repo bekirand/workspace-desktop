@@ -141,6 +141,8 @@ The installer appears in the repository root. The tests use temporary folders an
 
 ## Report a problem
 
-Open an issue with your Windows version, the steps you took, what you expected and what happened. Use sample folder names and keep personal paths and raw logs private.
+[Report a bug, suggest a feature or share compatibility results](https://github.com/bekirand/workspace-desktop/issues/new/choose). You can write in English or Russian. Use sample folders and keep private paths and logs out of public reports.
+
+[Contributing](CONTRIBUTING.md) · [Accessibility](ACCESSIBILITY.md)
 
 [Project history and authorship](docs/Origins.md) · [Release notes](CHANGELOG.md) · [Security](SECURITY.md)

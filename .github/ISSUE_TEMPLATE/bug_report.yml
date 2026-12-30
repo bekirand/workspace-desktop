@@ -1,0 +1,55 @@
+name: "Bug report"
+description: "Report an installation, recovery, accessibility or Explorer problem."
+title: "[Bug report] "
+body:
+  - type: markdown
+    attributes:
+      value: "**Public report. English or Russian is welcome.** Use fictional names. Leave out personal paths, credentials, raw logs and screenshots with private data. For suspected vulnerabilities, follow the [security policy](https://github.com/bekirand/workspace-desktop/blob/main/SECURITY.md)."
+  - type: input
+    id: release
+    attributes:
+      label: "Workspace Desktop version"
+      description: "For example, 1.0.0. Check the installer if setup failed."
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: "Windows version and build"
+      description: "Run winver and type only the version and build number."
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: "File system of the workspace drive"
+      options: ["NTFS","Other","Unknown"]
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      description: "Use a sample folder such as Atlas. Describe the starting location and each action. Never risk real data to reproduce a problem."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Expected result"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "Actual result"
+      description: "For accessibility problems, include the control, input method and relevant display settings."
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: "Diagnostic summary"
+      description: "If available, give only the failed check and a redacted error message."
+    validations:
+      required: false

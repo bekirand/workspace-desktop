@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and setup help
+    url: https://github.com/bekirand/workspace-desktop/discussions
+    about: Ask the community in English or Russian. Discussions are public.
+  - name: Security policy
+    url: https://github.com/bekirand/workspace-desktop/blob/main/SECURITY.md
+    about: Read this before sharing any details about a suspected vulnerability.

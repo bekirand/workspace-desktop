@@ -1,0 +1,35 @@
+name: "Feature request"
+description: "Describe a recurring task that Workspace Desktop could make easier."
+title: "[Feature request] "
+body:
+  - type: markdown
+    attributes:
+      value: "**Public report. English or Russian is welcome.** Use fictional names. Leave out personal paths, credentials, raw logs and screenshots with private data. For suspected vulnerabilities, follow the [security policy](https://github.com/bekirand/workspace-desktop/blob/main/SECURITY.md)."
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What are you trying to do?"
+      description: "Describe the last time you ran into this problem."
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: "How do you handle it today?"
+      description: "If there is no workaround, say what stops you."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "What should happen instead?"
+      description: "Describe what would count as success."
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: "How often does this come up?"
+      options: ["Daily","Weekly","Monthly","Only during setup or moves","Other"]
+    validations:
+      required: true
