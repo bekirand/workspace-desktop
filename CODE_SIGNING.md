@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Workspace Desktop 1.0.0 ships without a Windows Authenticode signature.** The maintainer signs the Git commit and annotated tag with SSH. The tag records SHA-256 values for the installer and source ZIP. A Git signature does not establish a Windows publisher.
+**Workspace Desktop 1.1.0 ships without a Windows Authenticode signature.** The maintainer signs the Git commit and annotated tag with SSH. The tag records SHA-256 values for the installer and source ZIP. A Git signature does not establish a Windows publisher.
 
 [Privacy policy](PRIVACY.md) · [Report a concern](SECURITY.md) · [Release notes](CHANGELOG.md)
 
@@ -21,15 +21,15 @@ One maintainer currently holds all three roles. Contributors have no signing pri
 - Verify the result before publishing. Compute final checksums after signing. Release changed binaries under a new version. Keep the original artifacts available for comparison.
 - Pause signing if a credential, build or release may be compromised. Investigate reports with the signing provider and notify users of affected versions and corrective steps.
 
-## Verify version 1.0.0
+## Verify version 1.1.0
 
-Download `WorkspaceDesktop-Setup.exe`, `WorkspaceDesktop-1.0.0-source.zip` and `SHA256SUMS` from the [1.0.0 release](https://github.com/bekirand/workspace-desktop/releases/tag/v1.0.0). GitHub also generates a download called **Source code (zip)**. Its packaging differs, so use the named ZIP for this check.
+Download `WorkspaceDesktop-Setup.exe`, `WorkspaceDesktop-1.1.0-source.zip` and `SHA256SUMS` from the [1.1.0 release](https://github.com/bekirand/workspace-desktop/releases/tag/v1.1.0). GitHub also generates a download called **Source code (zip)**. Its packaging differs, so use the named ZIP for this check.
 
 Run the commands below in the download folder. Compare both hashes with the release manifest and the signed tag message. The [checksum in the repository](SHA256SUMS) covers only the distributed EXE. Stop if any expected value differs. Local builds can have different hashes because the .NET Framework compiler generates fresh module identifiers and timestamps.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\WorkspaceDesktop-Setup.exe
-Get-FileHash -Algorithm SHA256 -LiteralPath .\WorkspaceDesktop-1.0.0-source.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\WorkspaceDesktop-1.1.0-source.zip
 ```
 
-With a trusted SSH allowed-signers file configured in Git, run `git verify-tag v1.0.0` and `git verify-commit "v1.0.0^{}"` in the repository. Confirm the maintainer's signing key independently. The [release preparation guide](signing/README.md) describes the inactive SignPath integration. No signing provider is attached to this release.
+With a trusted SSH allowed-signers file configured in Git, run `git verify-tag v1.1.0` and `git verify-commit "v1.1.0^{}"` in the repository. Confirm the maintainer's signing key independently. The [release preparation guide](signing/README.md) describes the inactive SignPath integration. No signing provider is attached to this release.

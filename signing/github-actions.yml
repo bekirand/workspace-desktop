@@ -16,7 +16,7 @@ jobs:
       github.repository == 'bekirand/workspace-desktop' &&
       github.ref_type == 'tag' && github.ref_protected &&
       github.ref_name == inputs.confirm_tag &&
-      github.ref_name != 'v1.0.0' &&
+      github.ref_name != 'v1.0.0' && github.ref_name != 'v1.1.0' &&
       vars.SIGNPATH_ENABLED == 'true'
     runs-on: windows-2022
     outputs:

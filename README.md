@@ -2,13 +2,15 @@
 
 ![Windows x64](docs/badges/windows.svg) ![NTFS Junction](docs/badges/junction.svg) ![Offline](docs/badges/offline.svg) [![MIT License](docs/badges/mit.svg)](LICENSE)
 
-[На русском](README.ru.md) · [v1.0.0](CHANGELOG.md) · Created by [@bekirand](https://github.com/bekirand)
+[На русском](README.ru.md) · [v1.1.0](CHANGELOG.md) · Created by [@bekirand](https://github.com/bekirand)
 
 **Workspace Desktop lets you hide folders on your Windows desktop without breaking the paths your apps use.**
 
 Keep your projects, documents and personal files in `workspace`. Use File Explorer’s right-click menu to show just the folders you need today. When you’re done with a folder, right-click its icon and choose **Hide from desktop**.
 
 The icon disappears, but the path still works. Workspace Desktop uses a built-in Windows feature called an **NTFS junction** to give one folder two paths. Both paths lead to the same files, so there’s nothing to copy or sync.
+
+**New in 1.1.0** · [GitGuard](#gitguard) warns you about local Git work at risk. You can also [move your workspace](#move-storage) to another drive and keep its old path working. Show, Hide and Location history now open without a terminal window.
 
 [Install](#install) · [Diagnostics](#check-your-system) · [How paths keep working](#how-paths-keep-working) · [Location history](#how-path-history-works) · [Update](#update) · [Build and test](#build-and-test)
 
@@ -18,22 +20,34 @@ A new `workspace` starts empty. Keep folders at the top level or group them howe
 
 ![In workspace, we create Studio and Archive, right-click Atlas inside Studio and choose Show on desktop.](docs/organize-en.gif)
 
-*The three animations illustrate the workflow in File Explorer. The folder names are examples.*
+*The animations illustrate Explorer workflows with sample folders.*
 
-**GIF на русском** · [Показать папку](docs/organize-ru.gif) · [Скрыть значок](docs/hide-ru.gif) · [Вернуть расположение](docs/restore-ru.gif)
+**GIF на русском** · [Показать папку](docs/organize-ru.gif) · [Скрыть значок](docs/hide-ru.gif) · [Вернуть расположение](docs/restore-ru.gif) · [GitGuard](docs/gitguard-ru.gif)
 
 ## Install
 
-You’ll need Windows x64 and Windows PowerShell 5.1. Your user profile, desktop and `LocalAppData` must be on the same local NTFS volume. Desktops synced with OneDrive are unsupported. [System requirements and limits](docs/Safety.md)
+Requires Windows x64, Windows PowerShell 5.1 and fixed local NTFS drives. OneDrive desktops are unsupported. [System requirements](docs/Safety.md)
+
+**Choose where your projects live.** Setup suggests `%USERPROFILE%\workspace`. Select **Browse…** to use a different folder such as `D:\Projects`. The app installs separately in `%LOCALAPPDATA%\WorkspaceDesktop`. Updates leave your projects in place.
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Uninstall](UNINSTALL.md)
 
-1. Download `WorkspaceDesktop-Setup.exe` from [**Releases → v1.0.0**](https://github.com/bekirand/workspace-desktop/releases/tag/v1.0.0) or [build it from source](#build-and-test). The installer is unsigned. Before you run the downloaded installer, compare its SHA-256 hash with the [release checksum](SHA256SUMS).
+1. Download `WorkspaceDesktop-Setup.exe` from [**Releases → v1.1.0**](https://github.com/bekirand/workspace-desktop/releases/tag/v1.1.0) or [build it from source](#build-and-test). The installer is unsigned. Before you run the downloaded installer, compare its SHA-256 hash with the [release checksum](SHA256SUMS).
 2. Run setup and choose **Install**. You can also pin `workspace` to Quick Access in File Explorer.
-3. Open **00. Workspace** on your desktop. This shortcut takes you to `%USERPROFILE%\workspace`. If the folder already exists, setup leaves its contents in place.
+3. Open **00. Workspace** on the desktop. This shortcut opens your chosen storage folder. Existing projects stay where they are.
 4. Create a folder there or choose an existing one. Right-click it and select **Show on desktop**. On Windows 11, you may need to select **Show more options** first.
 
 Setup follows your Windows light or dark theme at launch. When setup finishes, choose **Open workspace** to pick your first folder. [Preview the installer](docs/setup-en.png)
+
+If the first installation stops unexpectedly, reopen the same EXE and select **Continue** when offered.
+
+## Move storage
+
+Close projects and history windows and pause sync. With integration enabled, reopen the same installer and choose **Move…**. Select the parent directory and enter a new folder name. For `D:\Projects`, select `D:\` and enter `Projects`. The destination must be new. Review both paths before confirming.
+
+A hidden NTFS junction keeps the old path accessible. Keep it and the original drive letter available while anything still uses the old path. Moving across drives requires space for a full copy. The new copy is private to the current user, administrators and SYSTEM. Custom permissions are not migrated. Setup verifies the copy and retains the original beside the old path with a `.wd-backup-…` suffix. If interrupted, connect both drives and reopen the same installer. Choose **Continue** if offered.
+
+Setup does not edit Git settings or chat databases. Apps that compare physical paths or file IDs may need to be relinked.
 
 ## Check your system
 
@@ -97,13 +111,25 @@ You can open the history from the original folder in `workspace` or its desktop 
 
 Workspace Desktop tracks top-level folders in `workspace` and most folders one level below them. When you show a deeper folder on your desktop, the app also tracks that folder and its parents.
 
-Workspace Desktop won’t create a hidden link at a previous location inside a Git working tree. Deleting the original folder or moving it to another drive breaks tracking. [Limits and recovery](docs/Safety.md)
+Workspace Desktop won’t create a hidden link at a previous location inside a Git working tree. Deleting an individual project or moving it to another drive in Explorer breaks tracking. To move the entire workspace, use **Move…** in the installer. [Limits and recovery](docs/Safety.md)
+
+## GitGuard
+
+Suppose an old project folder holds the Git history for another worktree. When Explorer calls GitGuard, it warns you before deleting the folder. Select **Show details** to see the linked worktree path, then **Cancel** to keep both folders in place.
+
+![GitGuard shows local work and a linked worktree before Atlas is deleted](docs/gitguard-en.gif)
+
+**Enable GitGuard.** Install Git for Windows in its default Program Files location. Check **GitGuard** during installation or update. To change it later, reopen setup and select **Save settings**. GitGuard is off by default. Enable it only for trusted projects.
+
+GitGuard checks uncommitted changes, untracked files, linked worktrees and branches with commits absent from locally known remote branches. These refs may be stale because the check runs without fetching. Renaming and moving folders can also trigger warnings.
+
+Checks apply to ordinary folders in your workspace. Junctions, including desktop icons, are skipped. Command-line tools, other apps and some Explorer operations can bypass the check. [Scope and limitations](GitGuard/README.md#behavior-and-limits)
 
 ## Change the language
 
 **Auto (Windows)** uses Russian when the Windows display language is Russian and English otherwise. You can choose **English** or **Русский** during setup or at any time afterward.
 
-Open **Location history** and choose a language in the upper right. The window updates immediately. Reopen the Explorer menu to see the translated commands. You can also run the same installer, choose a language and click **Save language**.
+Open **Location history** and choose a language in the upper right. The window updates immediately. Reopen the Explorer menu to see the translated commands. You can also run the same installer, choose a language and click **Save settings**.
 
 ## Update
 
@@ -113,7 +139,7 @@ Close any location history windows and run the new `WorkspaceDesktop-Setup.exe`.
 - **If an update fails**, setup tries to roll back automatically. If setup is interrupted while replacing files, run the same EXE again and choose **Roll back**.
 - **To replace the current version’s program files**, choose **Repair**.
 
-Version 1.0.0 supports direct updates from all four packaged previews. The installer can’t upgrade manual installations or modified preview builds. [Compatibility and recovery](docs/Updates.md)
+You can upgrade directly from 1.0.0. Setup does not upgrade manual installations or modified program files. [Compatibility and recovery](docs/Updates.md)
 
 <details>
 <summary>What runs in the background and how to turn it off</summary>
@@ -130,14 +156,17 @@ To remove the program files and local history, follow the [uninstall instruction
 
 ## Build and test
 
-You’ll need the .NET Framework 4.x x64 C# compiler and Git. Run these commands from the repository root in a disposable Windows session.
+You’ll need the .NET Framework 4.x x64 C# compiler, Visual Studio 2022 C++ x64 build tools with a Windows SDK, and Git. Run these commands from the repository root in a disposable Windows session.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\SetupSource\Build.ps1
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Test.ps1
+powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\Test-SetupUI.ps1
+powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\Test-Storage.ps1
+powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\Test-Move.ps1
 ```
 
-The installer appears in the repository root. The tests use temporary folders and a separate registry branch. They cover rollback after a failed installation, name collisions and damaged history. A successful run prints 36 lines marked `PASS`. [Baseline tests](docs/Safety.md#tests) · [Upgrade tests](docs/Updates.md#reproducing-the-upgrade-tests)
+The installer appears in the repository root. The tests use temporary folders and a separate registry branch. They cover rollback after a failed installation, name collisions and damaged history. The baseline suite prints 41 lines marked `PASS`. [Baseline tests](docs/Safety.md#tests) · [Upgrade tests](docs/Updates.md#reproducing-the-upgrade-tests)
 
 ## Report a problem
 

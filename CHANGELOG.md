@@ -1,3 +1,15 @@
+# Workspace Desktop 1.1.0
+
+## GitGuard and workspace storage
+
+- Open Location history, show a folder or hide it from Explorer without a terminal window. Setup migrates existing menu commands automatically.
+- Enable GitGuard in setup to review local changes, untracked files, branches and linked worktrees before supported folder operations in Explorer. Cancel is selected by default. GitGuard requires Git for Windows and is off by default.
+- Choose a project folder on a fixed local NTFS drive during setup. Move the entire workspace later using **Move…**. A hidden junction keeps the previous path usable while the old drive remains connected.
+- Resume interrupted first installations and storage moves with the same installer. Cross-drive moves verify file contents and keep the original tree as a backup. Custom permissions do not transfer.
+- Upgrade directly from 1.0.0. Setup preserves the integration state, language and folder history. Keep your own project backups.
+
+[Upgrade and recovery](docs/Updates.md) · [Limits](docs/Safety.md) · [GitGuard](GitGuard/README.md)
+
 # Workspace Desktop 1.0.0
 
 First public release · Windows x64 · English and Russian · MIT · [@bekirand](https://github.com/bekirand)

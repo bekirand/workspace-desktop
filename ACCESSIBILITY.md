@@ -1,8 +1,10 @@
 # Accessibility in Workspace Desktop
 
-We want people to manage folders with the keyboard and to read every decision before a path changes. This page describes version 1.0.0 on Windows x64. Reports in English and Russian are welcome.
+We want people to manage folders with the keyboard and to read every decision before a path changes. This page describes version 1.1.0 on Windows x64. Reports in English and Russian are welcome.
 
 ## Using the controls
+
+- GitGuard focuses Cancel when it opens. Escape cancels. Use Tab to reach Show details. In high contrast, the standard Windows prompt defaults to No.
 
 - Setup follows the Windows light or dark app theme at launch. Some custom controls use Windows system colors in high contrast mode.
 - In File Explorer, select a folder and try Shift+F10 to open its context menu. Windows 11 may put the commands under **Show more options**.

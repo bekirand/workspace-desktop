@@ -1,14 +1,14 @@
-# Run in a clean checkout of the signed 1.0.0 tag with SSH trust configured.
+﻿# Run in a clean checkout of the signed 1.1.0 tag with SSH trust configured.
 [CmdletBinding()]
 param([string]$Directory)
-if (!$Directory) { $Directory = Join-Path $PSScriptRoot '..\dist\v1.0.0' }
+if (!$Directory) { $Directory = Join-Path $PSScriptRoot '..\dist\v1.1.0' }
 $ErrorActionPreference = 'Stop'
 $Directory = (Resolve-Path -LiteralPath $Directory).Path
 $root = Split-Path -Parent $PSScriptRoot
-$tag = 'v1.0.0'
+$tag = 'v1.1.0'
 $installer = 'WorkspaceDesktop-Setup.exe'
-$source = 'WorkspaceDesktop-1.0.0-source.zip'
-$prefix = 'workspace-desktop-1.0.0/'
+$source = 'WorkspaceDesktop-1.1.0-source.zip'
+$prefix = 'workspace-desktop-1.1.0/'
 function Read-GitOutput {
     $result = & git -C $root @args
     if ($LASTEXITCODE) { throw "Git failed: $args" }
@@ -58,5 +58,5 @@ try {
     }
     if ($files.Count) { throw 'Incomplete source ZIP' }
 } finally { $zip.Dispose() }
-& "$PSScriptRoot\Verify-Installer.ps1" -Path (Join-Path $Directory $installer) -Tag $tag
+& "$PSScriptRoot\Verify-Installer.ps1" -Path (Join-Path $Directory $installer) -Tag $tag -ReleasePackage
 "PASS $tag release package"
