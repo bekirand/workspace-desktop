@@ -1,7 +1,7 @@
 ﻿# Build orders releases. Version in Installed-WD1.json describes the data schema.
-$releaseBuild=12
+$releaseBuild=13
 $releaseName='1.1.0'
-$payload=@('WorkspaceDesktop.ps1','Places.ps1','Language.ps1','LICENSE','GitGuard.ps1','GitGuard8.dll','GitInspect.exe')
+$payload=@('WorkspaceDesktop.ps1','Places.ps1','Language.ps1','LICENSE','GitGuard.ps1','GitGuard8.dll','GitInspect.exe','WorkspaceLauncher.exe')
 $stateFiles=@('Installed-WD1.json','Disabled-WD1.json','Language.txt','GitGuard.txt','History.json','History.json.bak','WorkspacePaths.json','WorkspacePaths.json.bak')
 $legacy=@{
  1=@('67ECD52535208E3D0F896ABADB5DD16CB1C793F8A4AF8594F2501865C35AF1BF','98E35FD9AF189E08E7D12D06CEFC469E446A62F50E0C7B9EE145874948C046FD')
@@ -73,6 +73,7 @@ function Inspect-App {
  if($data.App -ne $app -or $data.Workspace -ne $ws){return 'unknown|'}
  if($data.Version -gt 1 -or $data.Build -gt $releaseBuild){return 'newer|'}
  if($data.Version -ne 1){return 'unknown|'}
+ if($data.Build -lt 13 -and (Test-Path -LiteralPath (Join-Path $app 'WorkspaceLauncher.exe'))){return 'unknown|'}
  if($null -eq $data.Build -or $data.Build -lt 8){
   foreach($name in 'GitGuard.txt','GitGuard.ps1','GitGuard8.dll','GitInspect.exe'){
    if(Test-Path -LiteralPath (Join-Path $app $name)){return 'unknown|'}
@@ -96,6 +97,7 @@ function Inspect-App {
  # Build 4 was the first installer to record a build number.
  if($data.Build -lt 4 -or $data.Release -notmatch '^\d+\.\d+\.\d+[-.a-z0-9]*$'){return 'unknown|'}
  foreach($leaf in $payload){
+  if($data.Build -lt 13 -and $leaf -eq 'WorkspaceLauncher.exe'){continue}
   if($data.Build -lt 8 -and $leaf -like 'Git*'){
    continue
   }
@@ -147,8 +149,19 @@ function Replace-File($source,$dest){
   else{[IO.File]::Move($tmp,$dest)}
  }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
 }
-function Read-Integration {
- # Command lines and startup links are stable across these releases. Never replace custom ones.
+function Set-MenuCommands([bool]$legacy){
+ if($resume){return}
+ foreach($v in $verbs.Keys){
+  $cmd=$reg.OpenSubKey($prefix+$v+'\command',$true)
+  try{
+   if(!$cmd -or $cmd.GetValue('') -notin @((Command-Line $v),(Legacy-Command $v))){throw ($ui.ChangedVerb -f $v)}
+   $line=if($legacy){Legacy-Command $v}else{Command-Line $v}
+   if($cmd.GetValue('') -ne $line){$cmd.SetValue('',$line)}
+  }finally{if($cmd){$cmd.Close()}}
+ }
+}
+function Read-Integration($mode='current'){
+ # Allow a mixture only while recovering an interrupted registry migration.
  $labels=@{}
  if([IO.File]::Exists($auto) -and ($resume -or !(Test-Shortcut $auto $ps $watchArgs))){throw $ui.ChangedStartup}
  foreach($v in $verbs.Keys){
@@ -157,7 +170,10 @@ function Read-Integration {
   if(!$key){throw $ui.MenuChanged}
   try{
    $cmd=$key.OpenSubKey('command')
-   try{if(!$cmd -or $cmd.GetValue('') -ne (Command-Line $v)){throw ($ui.ChangedVerb -f $v)}}finally{if($cmd){$cmd.Close()}}
+   $allowed=@()
+   if($mode -ne 'legacy'){$allowed+=Command-Line $v}
+   if($mode -ne 'current'){$allowed+=Legacy-Command $v}
+   try{if(!$cmd -or $cmd.GetValue('') -notin $allowed){throw ($ui.ChangedVerb -f $v)}}finally{if($cmd){$cmd.Close()}}
    $labels[$v]=$key.GetValue('MUIVerb')
    if(!$labels[$v]){throw $ui.MenuChanged}
   }finally{$key.Close()}
@@ -217,6 +233,8 @@ function Restore-Release($dir){
    }else{[IO.File]::Delete($dest)}
   }
  }
+ $original=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $dir $recordLeaf)))
+ Set-MenuCommands ($original.Build -lt 13)
  if(!$resume){Update-WDLabels @{Show=$info.Labels.Show;Hide=$info.Labels.Hide;History=$info.Labels.History}}
  if(!$resume -and (Get-GuardPreference) -eq 'on'){Set-GuardKeys $true}
  [IO.File]::Delete($pending)
@@ -232,13 +250,14 @@ function Update-Release($plan){
  $guard=[Threading.Mutex]::new($false,('Local\WorkspaceDesktop_'+$sid))
  try{
   Test-GuardKeys
-  $null=Read-Integration
+  $mode=if($plan -eq 'recover|'){'recover'}elseif($plan -like 'update|*' -and ([IO.File]::ReadAllText($record)|ConvertFrom-Json).Build -lt 13){'legacy'}else{'current'}
+  $null=Read-Integration $mode
   if(!$resume){$running=Stop-WDWatch}
   $restart=$running
   try{$held=$guard.WaitOne(15000)}catch [Threading.AbandonedMutexException]{$held=$true}
   if(!$held){throw $ui.Busy}
   if((Inspect-App) -ne $plan){throw $ui.Version}
-  $labels=Read-Integration
+  $labels=Read-Integration $mode
   if($plan -eq 'recover|'){
    $id=[IO.File]::ReadAllText($pending)
    if($id -notmatch '^\d{8}-\d{6}-[a-f0-9]{32}$'){throw $ui.Version}
@@ -267,6 +286,7 @@ function Update-Release($plan){
   }
   Replace-File (Join-Path $stage 'Language.txt') (Join-Path $app 'Language.txt')
   Replace-File (Join-Path $stage 'State.json') $record
+  Set-MenuCommands $false
   if(!$resume){Update-WDLabels $verbs}
   Set-GuardPreference $GitGuard $resume
   # lab:interrupt

@@ -41,8 +41,14 @@ function Run-Handler($verb,$folder){
 function Test-Paths {
  return ([IO.File]::ReadAllText("$ws\Studio\Atlas\data.txt") -eq 'keep' -and [IO.File]::ReadAllText("$desk\Atlas\data.txt") -eq 'keep' -and [IO.File]::ReadAllText("$desk\My Atlas\data.txt") -eq 'keep' -and ((Get-Item -LiteralPath "$desk\Atlas" -Force).Attributes -band 2) -and !((Get-Item -LiteralPath "$desk\My Atlas" -Force).Attributes -band 2))
 }
+function Get-Commands {
+ foreach($verb in 'Show','Hide','History'){
+  $cmd=$reg.OpenSubKey("$branch\Menu.$verb\command")
+  if($cmd){try{$cmd.GetValue('')}finally{$cmd.Dispose()}}
+ }
+}
 function Fingerprint {
- return (@(foreach($n in 'GitGuard.txt','GitGuard8.dll','GitInspect.exe','GitGuard.ps1','WorkspaceDesktop.ps1','Places.ps1','Language.ps1','Language.txt','History.json','WorkspacePaths.json','Installed-WD1.json','Disabled-WD1.json'){
+ return ((@(Get-Commands) -join ',') + ',') + (@(foreach($n in 'WorkspaceLauncher.exe','GitGuard.txt','GitGuard8.dll','GitInspect.exe','GitGuard.ps1','WorkspaceDesktop.ps1','Places.ps1','Language.ps1','Language.txt','History.json','WorkspacePaths.json','Installed-WD1.json','Disabled-WD1.json'){
   if(Test-Path -LiteralPath "$app\$n"){(Get-FileHash -LiteralPath "$app\$n").Hash}
  }) -join ',')
 }
@@ -134,6 +140,8 @@ foreach($version in $Versions){
   if($LASTEXITCODE){throw "Update failed $out"}
   $state=if($off){"$app\Disabled-WD1.json"}else{"$app\Installed-WD1.json"}
   $doc=[IO.File]::ReadAllText($state)|ConvertFrom-Json
+  $commands=@(Get-Commands)
+  Check ((Test-Path -LiteralPath "$app\WorkspaceLauncher.exe") -and $commands.Count -eq $(if($off){0}else{3}) -and !($commands -notmatch 'WorkspaceLauncher\.exe" (Show|Hide|History) "%1"$')) 'launcher migration'
   Check ($doc.Build -eq $releaseBuild -and $doc.Release -eq $releaseName -and (& $setup inspect) -eq "same|$releaseName") "version after update (disabled=$off)"
   if($version -in '1.0.0','1.1.0-beta.4'){
    Check ((& "$old\Lab.exe" inspect) -eq 'newer|') 'earlier installer respects build order'

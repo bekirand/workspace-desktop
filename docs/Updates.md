@@ -7,7 +7,7 @@ The installer operates locally. It never checks GitHub, downloads code or schedu
 | No application folder | Fresh install |
 | Known earlier package | Update, including when integration is disabled |
 | Current package | Settings, disable or enable, and repair |
-| Current package with missing or modified program files | Repair replaces managed scripts and the license after backing them up |
+| Current package with missing or modified program files | Repair replaces managed scripts, binaries and the license after backing them up |
 | Later build or schema | Setup blocks the downgrade |
 | Manual install, unknown legacy scripts, invalid installation marker or foreign paths | Setup stops. Preserve the folder and investigate before making changes |
 | Interrupted replacement | Run the same new installer and choose Roll back before retrying |
@@ -25,14 +25,14 @@ The installer operates locally. It never checks GitHub, downloads code or schedu
 | `1.0.0` (local draft) | 5 | Installation marker and file hashes |
 | `1.0.0` (diagnostics draft) | 6 | Installation marker and file hashes |
 | `1.0.0` | 7 | Installation marker and file hashes |
-| Local development builds | 8–11 | Installation marker and file hashes |
-| `1.1.0` | 12 | Installation marker and file hashes |
+| Local development builds | 8–12 | Installation marker and file hashes |
+| `1.1.0` | 13 | Installation marker and file hashes |
 
 The first three installers only recorded the schema and paths. Their internal numbers are assigned during detection. Hash comparisons detect differences. They cannot establish who published an unsigned installer.
 
 Before updating, repairing or re-enabling, setup tests the environment. A failed preflight leaves the installation in place. Recovery of a pending update and disabling integration skip the junction test. During an update, setup validates the staged files, history, integration state and watcher before clearing the pending marker. A failure at this stage invokes the existing snapshot rollback. Disabled installations must stay disabled.
 
-The installer checks existing menu commands and startup link ownership. It stops the watcher for active installations, waits for exclusive access and copies the managed files into a unique folder under `%LOCALAPPDATA%\WorkspaceDesktop-backups`. The snapshot includes the old marker, scripts, license, language preference, both histories and their mirrors when available, menu labels, integration state and the startup link when present. The original commands, startup link and Quick Access pin stay in place. A missing or foreign command or a modified startup link can prevent an update.
+The installer checks existing menu commands and startup link ownership. It stops the watcher for active installations, waits for exclusive access and copies the managed files into a unique folder under `%LOCALAPPDATA%\WorkspaceDesktop-backups`. The snapshot includes the old marker, scripts, license, language preference, both histories and their mirrors when available, menu labels, integration state and the startup link when present. Setup migrates the three original PowerShell menu commands to WorkspaceLauncher.exe and restores the previous commands on rollback. The startup link and Quick Access pin stay in place. A missing or foreign command or a modified startup link can prevent an update.
 
 Builds 1 and 2 start with automatic language selection unless you choose another option. Builds 3 and 4 preserve the saved language by default. Existing v1 records, preferred names and NTFS identities are reused. Existing folders and category links from the first preview remain. New installations do not create categories.
 
@@ -61,4 +61,4 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Test.ps1
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-Upgrade.ps1 -Archives .\dist
 ```
 
-Run these commands sequentially. Expect 36 baseline checks and 153 checks across 1.0.0 and four previews. Run `powershell.exe -STA -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-SetupUI.ps1` separately for 17 setup interface checks. All three suites use the same isolated registry branch and mutex names. The lab builds redirect known folders and replace release fingerprints with their matching lab equivalents. Fault injection is compiled into the lab payload only. The test directories remain under the printed temporary paths for inspection. See [safety notes](Safety.md).
+Run these commands sequentially. Expect 41 baseline checks and 163 checks across 1.0.0 and four previews. Run `powershell.exe -STA -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-SetupUI.ps1` separately for 17 setup interface checks. All three suites use the same isolated registry branch and mutex names. The lab builds redirect known folders and replace release fingerprints with their matching lab equivalents. Fault injection is compiled into the lab payload only. The test directories remain under the printed temporary paths for inspection. See [safety notes](Safety.md).

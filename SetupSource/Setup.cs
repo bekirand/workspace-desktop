@@ -48,7 +48,7 @@ class Setup : Form {
  bool busy,remove;
  string app,storage=WorkspacePath();
  ActionButton browse;
- static string[] files={"LICENSE","Install.ps1","WorkspaceDesktop.ps1","Places.ps1","Language.ps1","Upgrade.ps1","GitGuard.ps1","GitGuard8.dll","GitInspect.exe"};
+ static string[] files={"LICENSE","Install.ps1","WorkspaceDesktop.ps1","Places.ps1","Language.ps1","Upgrade.ps1","GitGuard.ps1","GitGuard8.dll","GitInspect.exe","WorkspaceLauncher.exe"};
  static string path(Environment.SpecialFolder f){return Environment.GetFolderPath(f);}
  static string Run(bool uninstall,bool quick,string mode,bool languageOnly,string operation,Action<string[]> progress=null,string guard="keep",string storage=null,Action<string> readStorage=null){
   string tmp=Path.Combine(Path.GetTempPath(),"WorkspaceSetup-"+Guid.NewGuid().ToString("N"));

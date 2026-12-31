@@ -50,7 +50,10 @@ function Disable-Keys{
   $reg.DeleteSubKey($key,$false)
  }
 }
-function Command-Line($verb){return ('"'+$ps+'" '+$opts+' -Action '+$verb+' -Folder "%1"')}
+function Command-Line($verb){
+ return ('"'+(Join-Path $app 'WorkspaceLauncher.exe')+'" '+$verb+' "%1"')
+}
+function Legacy-Command($verb){return ('"'+$ps+'" '+$opts+' -Action '+$verb+' -Folder "%1"')}
 function Invoke-Handler($verb,$folder){
  $msg=& $ps -NoProfile -NoLogo -STA -NonInteractive -ExecutionPolicy RemoteSigned -File $handler -Action $verb -Folder $folder -TestMode 2>&1
  if($LASTEXITCODE){throw ($ui.SetupError -f $verb,$msg)}

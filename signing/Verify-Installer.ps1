@@ -49,6 +49,7 @@ $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe.FullName))
 $resources = @{
     'GitGuard.ps1' = 'WorkspaceDesktop\GitGuard.ps1'
     'GitGuard8.dll' = 'SetupSource\Payload-GitGuard8.dll'
+    'WorkspaceLauncher.exe' = 'SetupSource\Payload-WorkspaceLauncher.exe'
     'GitInspect.exe' = 'SetupSource\Payload-GitInspect.exe'
     'LICENSE' = 'LICENSE'
     'Install.ps1' = 'SetupSource\Install.ps1'

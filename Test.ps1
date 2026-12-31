@@ -12,6 +12,20 @@ function Invoke-WD($a,$p){
  & $ps -NoProfile -STA -ExecutionPolicy RemoteSigned -File "$x\WorkspaceDesktop.ps1" -Action $a -Folder $p -TestMode
  if($LASTEXITCODE){throw "failed $a"}
 }
+function Invoke-Menu($verb,$folder){
+ $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\WorkspaceTest78091\Menu.$verb\command")
+ try{$line=$key.GetValue('')}finally{$key.Close()}
+ $launcher="$x\WorkspaceLauncher.exe"
+ if($line -cne ('"'+$launcher+'" '+$verb+' "%1"')){throw "Unexpected command: $verb"}
+ $saved=$env:WDLauncherProbe
+ try{
+  $env:WDLauncherProbe=$verb
+  $p=Start-Process -FilePath $launcher -ArgumentList ($verb+' "'+$folder+'"') -PassThru
+  if(!$p.WaitForExit(30000) -or $p.ExitCode -ne 0){throw "Launcher failed: $verb"}
+  $report=[IO.File]::ReadAllLines("$b\$verb.txt")
+  Check-WD ($report[0] -eq '0' -and $report[1] -ceq $folder) "$verb without console, literal folder"
+ }finally{$env:WDLauncherProbe=$saved}
+}
 function Check-WD([bool]$ok,$title){if(!$ok){throw $title};"PASS $title"}
 foreach($n in 'DesktopDirectory','CommonDesktopDirectory','Startup','workspace\Drafts'){[void][IO.Directory]::CreateDirectory((Join-Path $env:WDTest $n))}
 [IO.File]::WriteAllText("$r\Drafts\existing.txt",'keep')
@@ -81,9 +95,12 @@ Check-WD (@(Get-ChildItem -LiteralPath $d -Force).Count -eq 1 -and (Test-Path "$
 [void][IO.Directory]::CreateDirectory("$r\work")
 Invoke-WD Show "$r\work"
 Check-WD (@((Get-Item -LiteralPath "$d\work").Target)[0] -eq "$r\work") 'top-level name unchanged'
-Invoke-WD Hide "$d\work"
+Invoke-Menu Hide "$d\work"
+Check-WD ([bool]((Get-Item -LiteralPath "$d\work" -Force).Attributes -band 2)) 'launcher hides junction'
 [void][IO.Directory]::CreateDirectory("$r\Drafts\Имя [12]")
-Invoke-WD Show "$r\Drafts\Имя [12]"
+Invoke-Menu Show "$r\Drafts\Имя [12]"
+Invoke-Menu History "$d\Имя [12]"
+Check-WD ([IO.File]::ReadAllText("$b\Shown.txt") -ceq $en.History) 'visible history dialog'
 Check-WD (@((Get-Item -LiteralPath "$d\Имя [12]").Target)[0] -eq "$r\Drafts\Имя [12]") 'literal brackets'
 $p="$r\Drafts\Проект 91"
 [void][IO.Directory]::CreateDirectory($p)

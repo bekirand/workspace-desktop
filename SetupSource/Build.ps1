@@ -25,7 +25,9 @@ if(!$number -or [int]$number -lt 5 -or $release -notmatch '^\d+\.\d+\.\d+$' -or
    !$code.Contains('AssemblyVersion("'+$release+'.0")') -or !$code.Contains('AssemblyInformationalVersion("'+$release+'")')){throw 'Release metadata mismatch'}
 $resources=@('/resource:..\LICENSE,LICENSE')
 $native=(& "$PSScriptRoot\..\GitGuard\Build.ps1" -Installed | Select-Object -Last 1)
-foreach($file in @{'GitGuard8.dll'='Probe.dll';'GitInspect.exe'='Inspect.exe'}.GetEnumerator()){
+& $cs /nologo /target:winexe /platform:x64 /optimize+ /win32icon:Workspace.ico /r:System.Windows.Forms.dll "/out:$native\WorkspaceLauncher.exe" WorkspaceLauncher.cs
+if($LASTEXITCODE){throw 'Launcher compilation failed'}
+foreach($file in @{'WorkspaceLauncher.exe'='WorkspaceLauncher.exe';'GitGuard8.dll'='Probe.dll';'GitInspect.exe'='Inspect.exe'}.GetEnumerator()){
  $bin=Join-Path $native $file.Value
  if(!$Lab){Copy-Item -LiteralPath $bin -Destination "$PSScriptRoot\Payload-$($file.Key)" -Force}
  $resources+="/resource:$bin,$($file.Key)"
@@ -57,7 +59,20 @@ foreach($n in 'GitGuard.ps1','Install.ps1','WorkspaceDesktop.ps1','Places.ps1','
   foreach($point in 'probe','post'){
    $s=$s.Replace("# lab:$point",('if($env:WDUpdateFault -eq ''' + $point + '''){throw "TestFault"}'))
   }
-  if($n -eq 'Places.ps1'){$s=$s.Replace('if($script:wdLab)','if($true)')}
+  if($n -eq 'Places.ps1'){
+   $s=$s.Replace('if($script:wdLab)','if($true)')
+   $probe='if($env:WDLauncherProbe -eq "History"){$form.add_Shown({if($form.Visible){[IO.File]::WriteAllText("$env:WDTest\Shown.txt",$form.Text)};$form.Close()})}'
+   $s=$s.Replace('  [void]$form.ShowDialog()',($probe+[Environment]::NewLine+'  [void]$form.ShowDialog()'))
+  }
+  if($n -eq 'WorkspaceDesktop.ps1'){
+   $probe=@'
+if($env:WDLauncherProbe -eq $Action){
+ Add-Type -Namespace Lab -Name ConsoleProbe -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();'
+ [IO.File]::WriteAllLines("$env:WDTest\$Action.txt",[string[]]@([Lab.ConsoleProbe]::GetConsoleWindow().ToString(),$Folder))
+}
+'@
+   $s=$s.Replace('function Fail(',($probe+[Environment]::NewLine+'function Fail('))
+  }
   $s=$s.Replace("Join-Path `$HOME 'workspace'","Join-Path `$env:WDTest 'workspace'").Replace("Join-Path `$env:LOCALAPPDATA 'WorkspaceDesktop'","Join-Path `$env:WDTest 'WorkspaceDesktop'")
   foreach($name in 'DesktopDirectory','CommonDesktopDirectory','Startup'){
    $s=$s.Replace("[Environment]::GetFolderPath('$name')","(Join-Path `$env:WDTest '$name')")
