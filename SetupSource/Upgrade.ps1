@@ -1,8 +1,8 @@
 ﻿# Build orders releases. Version in Installed-WD1.json describes the data schema.
-$releaseBuild=7
-$releaseName='1.0.0'
-$payload=@('WorkspaceDesktop.ps1','Places.ps1','Language.ps1','LICENSE')
-$stateFiles=@('Installed-WD1.json','Disabled-WD1.json','Language.txt','History.json','History.json.bak','WorkspacePaths.json','WorkspacePaths.json.bak')
+$releaseBuild=12
+$releaseName='1.1.0'
+$payload=@('WorkspaceDesktop.ps1','Places.ps1','Language.ps1','LICENSE','GitGuard.ps1','GitGuard8.dll','GitInspect.exe')
+$stateFiles=@('Installed-WD1.json','Disabled-WD1.json','Language.txt','GitGuard.txt','History.json','History.json.bak','WorkspacePaths.json','WorkspacePaths.json.bak')
 $legacy=@{
  1=@('67ECD52535208E3D0F896ABADB5DD16CB1C793F8A4AF8594F2501865C35AF1BF','98E35FD9AF189E08E7D12D06CEFC469E446A62F50E0C7B9EE145874948C046FD')
  2=@('E01A1550392D904EC2427FE1178D2CDE1DCE25C9C4CD0CCD065BB1AAAE28E525','98E35FD9AF189E08E7D12D06CEFC469E446A62F50E0C7B9EE145874948C046FD')
@@ -10,7 +10,10 @@ $legacy=@{
 }
 function File-Hash($file){
  if(![IO.File]::Exists($file)){return ''}
- return (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+ $stream=[IO.File]::OpenRead($file)
+ $sha=[Security.Cryptography.SHA256]::Create()
+ try{return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}
+ finally{$sha.Dispose();$stream.Dispose()}
 }
 function Assert-Files($dir,$names){
  foreach($leaf in $names){
@@ -34,6 +37,34 @@ function New-ReleaseState($prior){
  return $state
 }
 function Inspect-App {
+ if([IO.File]::Exists($moveJournal)){
+  Assert-Files $app ($payload+$stateFiles+@('Move.pending','Install.pending','Update.pending'))
+  if($resume -or ![IO.File]::Exists($marker) -or [IO.File]::Exists($journal) -or [IO.File]::Exists($pending)){return 'unknown|'}
+  $moveInfo=[IO.File]::ReadAllText($moveJournal)|ConvertFrom-Json
+  if($moveInfo.Build -ne $releaseBuild -or $moveInfo.Id -notmatch '^\d{8}-\d{6}-[a-f0-9]{32}$'){return 'unknown|'}
+  foreach($leaf in $payload){
+   $expected=File-Hash (Join-Path $PSScriptRoot $leaf)
+   if(!$expected -or (File-Hash (Join-Path $app $leaf)) -ne $expected){return 'unknown|'}
+  }
+  return 'finishmove|'
+ }
+ if([IO.File]::Exists($journal) -and !$checkingInstall){
+  Assert-Files $app ($payload+$stateFiles+@('Install.pending','Update.pending'))
+  if($resume -or [IO.File]::Exists($pending)){return 'unknown|'}
+  $intent=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($journal))
+  if($intent.Version -ne 1 -or $intent.Build -ne $releaseBuild -or $intent.Release -ne $releaseName -or
+     $intent.App -ne $app -or $intent.Workspace -ne $ws -or $intent.Pin -isnot [bool] -or
+     $intent.Guard -notin 'on','off','keep' -or $intent.Language -notin 'en','ru','auto'){return 'unknown|'}
+  foreach($leaf in $payload){
+   $hash=File-Hash (Join-Path $PSScriptRoot $leaf)
+   if(!$hash -or $hash -ne $intent.Files.$leaf -or $hash -ne (File-Hash (Join-Path $app $leaf))){return 'unknown|'}
+  }
+  if([IO.File]::Exists($marker)){
+   $saved=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($marker))
+   if($saved.App -ne $app -or $saved.Workspace -ne $ws -or $saved.Build -ne $releaseBuild){return 'unknown|'}
+  }
+  return 'continue|'
+ }
  if(![IO.Directory]::Exists($app)){return 'install|'}
  Assert-Files $app ($payload+$stateFiles+@('Update.pending'))
  if([IO.File]::Exists($pending)){return 'recover|'}
@@ -42,6 +73,11 @@ function Inspect-App {
  if($data.App -ne $app -or $data.Workspace -ne $ws){return 'unknown|'}
  if($data.Version -gt 1 -or $data.Build -gt $releaseBuild){return 'newer|'}
  if($data.Version -ne 1){return 'unknown|'}
+ if($null -eq $data.Build -or $data.Build -lt 8){
+  foreach($name in 'GitGuard.txt','GitGuard.ps1','GitGuard8.dll','GitInspect.exe'){
+   if(Test-Path -LiteralPath (Join-Path $app $name)){return 'unknown|'}
+  }
+ }
  if($null -eq $data.Build){
   if((File-Hash (Join-Path $app 'LICENSE')) -ne 'E40AA479707FA6F56F8F3D0EACDAAD58064FAAD04296DD201D889878797BF442'){return 'unknown|'}
   foreach($id in $legacy.Keys){
@@ -60,6 +96,9 @@ function Inspect-App {
  # Build 4 was the first installer to record a build number.
  if($data.Build -lt 4 -or $data.Release -notmatch '^\d+\.\d+\.\d+[-.a-z0-9]*$'){return 'unknown|'}
  foreach($leaf in $payload){
+  if($data.Build -lt 8 -and $leaf -like 'Git*'){
+   continue
+  }
   $hash=File-Hash (Join-Path $app $leaf)
   if(!$hash -or $hash -ne $data.Files.$leaf -or ($data.Build -eq $releaseBuild -and $hash -ne (File-Hash (Join-Path $PSScriptRoot $leaf)))){
    if($data.Build -eq $releaseBuild){return "repair|$releaseName"}
@@ -86,7 +125,9 @@ function Start-WDWatch([switch]$Staged){
  $arguments=$watchArgs
  if($Staged){$arguments+=' -Staged'}
  $script:watch=Start-Process -FilePath $ps -ArgumentList $arguments -WindowStyle Hidden -WorkingDirectory $app -PassThru
- for($i=0;$i -lt 100 -and !$script:watch.HasExited;$i++){
+ # Cold Windows PowerShell and Add-Type can take over 15 seconds on a busy VM.
+ $deadline=[DateTime]::UtcNow.AddSeconds(60)
+ while([DateTime]::UtcNow -lt $deadline -and !$script:watch.HasExited){
   Start-Sleep -Milliseconds 150
   $evt=$null
   if([Threading.EventWaitHandle]::TryOpenExisting($signalName,[ref]$evt)){
@@ -162,16 +203,22 @@ function Restore-Release($dir){
   if($hash -and (File-Hash (Join-Path $dir $leaf)) -ne $hash){throw ($ui.UnsafeFile -f $leaf)}
  }
  # The migration only writes these files. Never remove an unrelated item.
- foreach($leaf in ($payload+@('Language.txt',[IO.Path]::GetFileName($record)))){
+ Set-GuardKeys $false
+ foreach($leaf in ($payload+@('GitGuard.txt','Language.txt',[IO.Path]::GetFileName($record)))){
   $dest=Join-Path $app $leaf
   if($info.Files.$leaf){
    if((File-Hash $dest) -ne $info.Files.$leaf){Replace-File (Join-Path $dir $leaf) $dest}
   }elseif([IO.File]::Exists($dest)){
-   if($leaf -ne 'Language.txt' -and (File-Hash $dest) -ne (File-Hash (Join-Path $PSScriptRoot $leaf))){throw ($ui.UnsafeFile -f $dest)}
-   [IO.File]::Delete($dest)
+   if($leaf -notin 'GitGuard.txt','Language.txt' -and (File-Hash $dest) -ne (File-Hash (Join-Path $PSScriptRoot $leaf))){throw ($ui.UnsafeFile -f $dest)}
+   if($leaf -eq 'GitGuard.txt'){$null=Get-GuardPreference}
+   if($leaf -eq 'GitGuard8.dll'){
+    # Explorer may keep a mapped DLL open after unregistration.
+    [IO.File]::Move($dest,(Join-Path $dir ('RolledBack-'+[guid]::NewGuid().ToString('N')+'.dll')))
+   }else{[IO.File]::Delete($dest)}
   }
  }
  if(!$resume){Update-WDLabels @{Show=$info.Labels.Show;Hide=$info.Labels.Hide;History=$info.Labels.History}}
+ if(!$resume -and (Get-GuardPreference) -eq 'on'){Set-GuardKeys $true}
  [IO.File]::Delete($pending)
  return [bool]$info.Running
 }
@@ -184,6 +231,7 @@ function Update-Release($plan){
  $armed=$false
  $guard=[Threading.Mutex]::new($false,('Local\WorkspaceDesktop_'+$sid))
  try{
+  Test-GuardKeys
   $null=Read-Integration
   if(!$resume){$running=Stop-WDWatch}
   $restart=$running
@@ -212,12 +260,15 @@ function Update-Release($plan){
   Show-Stage 'files'
   $armed=$true
   foreach($leaf in $payload){
-   Replace-File (Join-Path $PSScriptRoot $leaf) (Join-Path $app $leaf)
+   if((File-Hash (Join-Path $app $leaf)) -ne $state.Files[$leaf]){
+    Replace-File (Join-Path $PSScriptRoot $leaf) (Join-Path $app $leaf)
+   }
    # lab:payload
   }
   Replace-File (Join-Path $stage 'Language.txt') (Join-Path $app 'Language.txt')
   Replace-File (Join-Path $stage 'State.json') $record
   if(!$resume){Update-WDLabels $verbs}
+  Set-GuardPreference $GitGuard $resume
   # lab:interrupt
   # lab:metadata
   Show-Stage 'verify'

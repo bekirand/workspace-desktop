@@ -14,7 +14,7 @@ The installer operates locally. It never checks GitHub, downloads code or schedu
 
 ## What changes
 
-**1.0.0 is the first public version.** It supersedes the four local 1.1.0 previews. Setup uses the internal build number to determine upgrade order. The data schema stays at version 1.
+**1.1.0 updates 1.0.0 directly.** The four early beta packages predate 1.0.0. Setup uses the internal build number to determine upgrade order. The data schema stays at version 1.
 
 | Package | Internal build | How setup identifies it |
 | --- | --- | --- |
@@ -25,6 +25,8 @@ The installer operates locally. It never checks GitHub, downloads code or schedu
 | `1.0.0` (local draft) | 5 | Installation marker and file hashes |
 | `1.0.0` (diagnostics draft) | 6 | Installation marker and file hashes |
 | `1.0.0` | 7 | Installation marker and file hashes |
+| Local development builds | 8–11 | Installation marker and file hashes |
+| `1.1.0` | 12 | Installation marker and file hashes |
 
 The first three installers only recorded the schema and paths. Their internal numbers are assigned during detection. Hash comparisons detect differences. They cannot establish who published an unsigned installer.
 
@@ -45,18 +47,18 @@ Setup replaces managed files individually, checks the installed hashes and verif
 
 ## Preparing the next release
 
-1. Increase `$releaseBuild` in `SetupSource/Upgrade.ps1` for every distributable build. Never reuse a build number or compare version strings alphabetically. Set `$releaseName` and `AssemblyInformationalVersion` to the same three-part version. Use that version with a trailing zero for `AssemblyVersion` in `SetupSource/Setup.cs`. For example, the next patch could use version `1.0.1`, assembly `1.0.1.0` and internal build `8`. Keep the data schema number separate. Update the version restrictions in the [installer metadata rules](../signing/artifact-configuration.xml) and verify them against the compiled file.
+1. Increase `$releaseBuild` in `SetupSource/Upgrade.ps1` for every distributable build. Never reuse a build number or compare version strings alphabetically. Set `$releaseName` and `AssemblyInformationalVersion` to the same three-part version. Use that version with a trailing zero for `AssemblyVersion` in `SetupSource/Setup.cs`. For example, the next patch could use version `1.1.1`, assembly `1.1.1.0` and internal build `13`. Keep the data schema number separate. Update the version restrictions in the [installer metadata rules](../signing/artifact-configuration.xml) and verify them against the compiled file.
 2. Keep the existing file list and command paths compatible or add explicit migrations and rollback handling for changes. Preserve unknown marker fields. Test new history formats on copies before committing them.
 3. Build the installer, run the baseline suite and extend the upgrade tests with the last shipped version. Refresh both READMEs, release notes, checksums and source archive. Keep exact previous source archives and installers. Follow the [signing guide](../signing/README.md) for future signed binaries and final checksums.
 4. Verify on a separate Windows profile before publishing. Test a real sign-in, Explorer, SmartScreen, locked files and recovery. No signing or publication is performed by these tests.
 
 ## Reproducing the upgrade tests
 
-Use Windows PowerShell 5.1 in a disposable Windows session. Place the original `WorkspaceDesktop-<version>-source.zip` archives for `1.1.0-beta`, `1.1.0-beta.2`, `1.1.0-beta.3` and `1.1.0-beta.4` directly under the archive directory or in its corresponding `v<version>` subfolders. The suite checks exact archive hashes before compiling the old lab installers.
+Use Windows PowerShell 5.1 in a disposable Windows session. To check the public upgrade alone, put the named 1.0.0 source archive in `dist` and run `.\Test-Upgrade.ps1 -Versions 1.0.0`. The full matrix also requires the maintainer’s local archives. Place the original `WorkspaceDesktop-<version>-source.zip` archives for `1.0.0`, `1.1.0-beta`, `1.1.0-beta.2`, `1.1.0-beta.3` and `1.1.0-beta.4` directly under the archive directory or in its corresponding `v<version>` subfolders. The suite checks exact archive hashes before compiling the old lab installers.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Test.ps1
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-Upgrade.ps1 -Archives .\dist
 ```
 
-Run these commands sequentially. Expect 36 baseline checks and 114 checks across the four previews. Run `powershell.exe -STA -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-SetupUI.ps1` separately for eight setup interface checks. All three suites use the same isolated registry branch and mutex names. The lab builds redirect known folders and replace release fingerprints with their matching lab equivalents. Fault injection is compiled into the lab payload only. The test directories remain under the printed temporary paths for inspection. See [safety notes](Safety.md).
+Run these commands sequentially. Expect 36 baseline checks and 153 checks across 1.0.0 and four previews. Run `powershell.exe -STA -NoProfile -ExecutionPolicy RemoteSigned -File .\Test-SetupUI.ps1` separately for 17 setup interface checks. All three suites use the same isolated registry branch and mutex names. The lab builds redirect known folders and replace release fingerprints with their matching lab equivalents. Fault injection is compiled into the lab payload only. The test directories remain under the printed temporary paths for inspection. See [safety notes](Safety.md).

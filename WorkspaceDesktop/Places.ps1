@@ -3,6 +3,7 @@
  try{
   try{$entered=$guard.WaitOne(12000)}catch [Threading.AbandonedMutexException]{$entered=$true}
   if(!$entered){throw $ui.Wait}
+  if([IO.File]::Exists($moveFile) -or (Get-WDStorage $PSScriptRoot) -ne $root){throw $ui.Pending}
   Sync-History
   & $body
  }finally{if($entered){$guard.ReleaseMutex()}}
@@ -78,7 +79,8 @@ function Invoke-Place($src,$fid,$choice,$op){
    }catch{foreach($one in $changed){Set-Visibility $one $src $one.Hidden};throw}
   }else{
    if(!(Owned $dest $src $pick.Id)){throw $ui.Changed}
-   $stage=Join-Path $PSScriptRoot ('held-'+[guid]::NewGuid().ToString('N'))
+   $stageDir=[IO.Path]::GetDirectoryName($dest)
+   $stage=Join-Path $stageDir ('held-'+[guid]::NewGuid().ToString('N'))
    $committed=$false
    [IO.Directory]::Move($dest,$stage)
    try{
@@ -100,7 +102,7 @@ function Invoke-Place($src,$fid,$choice,$op){
     if(!$committed){
      if($op -eq 'Restore' -and [WorkspaceIdentity]::Id($dest) -eq $fid -and !(Test-Path -LiteralPath $src)){[IO.Directory]::Move($dest,$src)}
      if(!(Test-Path -LiteralPath $dest)){[IO.Directory]::Move($stage,$dest)}
-    }elseif([IO.Path]::GetDirectoryName($stage) -ceq $PSScriptRoot -and (Owned $stage $src $pick.Id)){
+    }elseif([IO.Path]::GetDirectoryName($stage) -ceq $stageDir -and (Owned $stage $src $pick.Id)){
      [IO.Directory]::Delete($stage,$false)
     }
    }

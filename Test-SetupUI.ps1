@@ -47,6 +47,7 @@ function Assert-SetupUI([bool]$ok,$title){
 try{
  New-TestWindow 'dark' 1
  Assert-SetupUI ((Get-SetupField 'dark') -and (Get-SetupField 'diagnose').Text -eq 'Диагностика') 'Russian dark window'
+ Assert-SetupUI ((Get-SetupField 'browse').Visible -and (Get-SetupField 'details').Text.Contains((Get-SetupField 'app')) -and (Get-SetupField 'route').Text -eq (Get-SetupField 'storage')) 'separate storage and app paths'
  $env:WDUpdateFault='probe'
  Invoke-SetupButton 'diagnose'
  Assert-SetupUI ((Get-SetupField 'output').Text -match 'NTFS Junction' -and (Get-SetupField 'again').Visible) 'diagnostic failure and retry'
@@ -56,15 +57,32 @@ try{
  Invoke-SetupButton 'back'
  Assert-SetupUI ((Get-SetupField 'go').Visible -and !(Test-Path "$env:WDTest\WorkspaceDesktop")) 'return without installing'
  (Get-SetupField 'pin').Checked=$false
+ $hook="HKCU:\$branch\Hook.WorkspaceDesktop.GitGuard"
+ Assert-SetupUI ((Get-SetupField 'gitGuard').Visible -and !(Get-SetupField 'gitGuard').Checked) 'GitGuard opt-in'
+ (Get-SetupField 'gitGuard').Checked=$true
  Invoke-SetupButton 'go'
  Assert-SetupUI ((Get-SetupField 'open').Visible -and (Get-SetupField 'finished') -and (Get-SetupField 'latest') -contains 'verify' -and (Test-Path "$env:WDTest\WorkspaceDesktop\Installed-WD1.json")) 'installation progress and workspace action'
+ & "$PSScriptRoot\GitGuard\Test-Installed.ps1"
  $form.Dispose()
  New-TestWindow 'light' 2
+ Assert-SetupUI ((Get-SetupField 'browse').Visible -and (Get-SetupField 'browse').Text -eq 'Move…') 'installed storage move command'
+ Assert-SetupUI ((Get-SetupField 'gitGuard').Checked -and (Test-Path $hook)) 'installed GitGuard'
  Assert-SetupUI (!(Get-SetupField 'dark') -and (Get-SetupField 'save').Visible -and (Get-SetupField 'go').Text -eq 'Disable') 'English light settings'
  Invoke-SetupButton 'diagnose'
  Assert-SetupUI ((Get-SetupField 'latest').Count -eq 7 -and (Get-SetupField 'title').Text -eq 'Checks passed') 'seven actual installation checks'
  Invoke-SetupButton 'back'
+ (Get-SetupField 'gitGuard').Checked=$false
+ Invoke-SetupButton 'save'
+ Assert-SetupUI (!(Test-Path $hook)) 'GitGuard disabled independently'
+ $form.Dispose()
+ New-TestWindow 'light' 2
+ (Get-SetupField 'gitGuard').Checked=$true
+ Invoke-SetupButton 'save'
+ Assert-SetupUI (Test-Path $hook) 'GitGuard enabled independently'
+ $form.Dispose()
+ New-TestWindow 'light' 2
  Invoke-SetupButton 'go'
+ Assert-SetupUI (!(Test-Path $hook)) 'GitGuard removed with integration'
  Assert-SetupUI ((Get-SetupField 'finished') -and !(Get-SetupField 'open').Visible -and (Test-Path "$env:WDTest\WorkspaceDesktop\Disabled-WD1.json")) 'disable without opening workspace'
 }finally{
  if($form){$form.Dispose()}

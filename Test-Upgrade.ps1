@@ -1,9 +1,10 @@
-﻿param([string]$Archives=(Join-Path $PSScriptRoot 'dist'),[string[]]$Versions=@('1.1.0-beta','1.1.0-beta.2','1.1.0-beta.3','1.1.0-beta.4'))
+﻿param([string]$Archives=(Join-Path $PSScriptRoot 'dist'),[string[]]$Versions=@('1.0.0','1.1.0-beta','1.1.0-beta.2','1.1.0-beta.3','1.1.0-beta.4'))
 $ErrorActionPreference='Stop'
 $Archives=(Resolve-Path -LiteralPath $Archives).Path
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 . (Join-Path $PSScriptRoot 'SetupSource\Upgrade.ps1')
 $trusted=@{
+ '1.0.0'='182AB8FD891D59A50BDF5F9048692DEE68B5903061AF7A57ED6043C8CDA3196F'
  '1.1.0-beta.4'='FDBE2F33B309A838FF228D04541A6F0259CD1536E099F5D5DFA1BC45918888B7'
  '1.1.0-beta'='CCC21E15FB6CDD5435BF65C534261B29724F35F83BC0E98834B9F8EF299A6A1B'
  '1.1.0-beta.2'='6A5A7ECA85D8BD2E59A4090DAD32F5727DF0CFAF7997875BE17C5B0AD14FE9AF'
@@ -41,7 +42,7 @@ function Test-Paths {
  return ([IO.File]::ReadAllText("$ws\Studio\Atlas\data.txt") -eq 'keep' -and [IO.File]::ReadAllText("$desk\Atlas\data.txt") -eq 'keep' -and [IO.File]::ReadAllText("$desk\My Atlas\data.txt") -eq 'keep' -and ((Get-Item -LiteralPath "$desk\Atlas" -Force).Attributes -band 2) -and !((Get-Item -LiteralPath "$desk\My Atlas" -Force).Attributes -band 2))
 }
 function Fingerprint {
- return (@(foreach($n in 'WorkspaceDesktop.ps1','Places.ps1','Language.ps1','Language.txt','History.json','WorkspacePaths.json','Installed-WD1.json','Disabled-WD1.json'){
+ return (@(foreach($n in 'GitGuard.txt','GitGuard8.dll','GitInspect.exe','GitGuard.ps1','WorkspaceDesktop.ps1','Places.ps1','Language.ps1','Language.txt','History.json','WorkspacePaths.json','Installed-WD1.json','Disabled-WD1.json'){
   if(Test-Path -LiteralPath "$app\$n"){(Get-FileHash -LiteralPath "$app\$n").Hash}
  }) -join ',')
 }
@@ -73,7 +74,7 @@ foreach($version in $Versions){
   $out=& "$old\Lab.exe"
   if($LASTEXITCODE){throw "Install $out"}
   Check ((& $setup inspect) -eq "update|$version") "legacy detection (disabled=$off)"
-  if($version -in '1.1.0-beta.3','1.1.0-beta.4'){$null=& "$old\Lab.exe" language en}
+  if($version -in '1.0.0','1.1.0-beta.3','1.1.0-beta.4'){$null=& "$old\Lab.exe" language en}
   Run-Handler Show "$ws\Studio\Atlas"
   [IO.Directory]::Move("$desk\Atlas","$desk\My Atlas")
   Start-Sleep -Milliseconds 1400
@@ -86,21 +87,22 @@ foreach($version in $Versions){
   $screen=& $setup ui
   Check ($LASTEXITCODE -eq 0 -and $screen -contains 'plan=update') 'update form'
   $prior=Fingerprint
-  if($version -eq '1.1.0-beta.4'){
+  $opt=if($version -eq '1.0.0'){'on'}else{'keep'}
+  if($version -in '1.0.0','1.1.0-beta.4'){
    foreach($fault in 'probe','post'){
     $env:WDUpdateFault=$fault
-    $failure=& $setup update ru
+    $failure=& $setup update ru $opt
     $env:WDUpdateFault=$null
     Check ($LASTEXITCODE -ne 0 -and "$failure" -match 'TestFault' -and (Fingerprint) -eq $prior -and !(Test-Path "$app\Update.pending") -and (Test-Paths) -and ((Has-Watcher) -eq !$off)) "health fault $fault (disabled=$off)"
    }
   }
   $env:WDUpdateFault=if($off){'metadata'}else{'watch'}
-  $err=& $setup update ru
+  $err=& $setup update ru $opt
   $env:WDUpdateFault=$null
   if(!$LASTEXITCODE -or "$err" -notmatch 'TestFault'){throw "Expected injected fault, got $err"}
   Check ((Fingerprint) -eq $prior -and !(Test-Path "$app\Update.pending") -and (Test-Paths) -and ((Has-Watcher) -eq !$off)) "rollback (disabled=$off)"
   if(!$off){Check ((Get-Label) -eq $label -and (Get-FileHash $auto).Hash -eq $lnk) 'restored menu and startup'}
-  if(!$off -and $version -in '1.1.0-beta.3','1.1.0-beta.4'){
+  if(!$off -and $version -in '1.0.0','1.1.0-beta.3','1.1.0-beta.4'){
    $env:WDUpdateFault='payload'
    $err=& $setup update
    $env:WDUpdateFault=$null
@@ -127,26 +129,32 @@ foreach($version in $Versions){
    Check ($LASTEXITCODE -ne 0 -and (Fingerprint) -eq $invalid -and !(Test-Path "$app\Update.pending")) 'invalid history rollback'
    foreach($n in 'History.json','History.json.bak'){[IO.File]::Copy("$env:WDTest\$n","$app\$n",$true)}
   }
-  $out=& $setup update
+  $wantedMode=if($version -in '1.0.0','1.1.0-beta.3','1.1.0-beta.4'){'en'}else{'auto'}
+  $out=& $setup update $wantedMode $opt
   if($LASTEXITCODE){throw "Update failed $out"}
   $state=if($off){"$app\Disabled-WD1.json"}else{"$app\Installed-WD1.json"}
   $doc=[IO.File]::ReadAllText($state)|ConvertFrom-Json
   Check ($doc.Build -eq $releaseBuild -and $doc.Release -eq $releaseName -and (& $setup inspect) -eq "same|$releaseName") "version after update (disabled=$off)"
-  if($version -eq '1.1.0-beta.4'){
+  if($version -in '1.0.0','1.1.0-beta.4'){
    Check ((& "$old\Lab.exe" inspect) -eq 'newer|') 'earlier installer respects build order'
   }
   Check ((Has-Watcher) -eq !$off -and (Test-Path -LiteralPath $auto) -eq !$off -and [bool](Get-Label) -eq !$off) 'integration state'
+  if($version -eq '1.0.0'){
+   $hook="HKCU:\$branch\Hook.WorkspaceDesktop.GitGuard"
+   Check ((Test-Path $hook) -eq !$off -and (Test-Path "$app\GitGuard.txt")) 'GitGuard preference and registration'
+  }
   $snap=Get-ChildItem "$app-backups" -Directory | Sort-Object CreationTimeUtc -Descending | Select-Object -First 1
   $meta=Get-Content "$($snap.FullName)\Snapshot.json" -Raw -Encoding UTF8|ConvertFrom-Json
   Check ($meta.From -eq $version -and $meta.Files.'History.json' -eq (Get-FileHash "$($snap.FullName)\History.json").Hash) 'backup'
-  $wanted=if($version -in '1.1.0-beta.3','1.1.0-beta.4'){'en'}else{'auto'}
+  $wanted=if($version -in '1.0.0','1.1.0-beta.3','1.1.0-beta.4'){'en'}else{'auto'}
   Check ([IO.File]::ReadAllText("$app\Language.txt") -eq $wanted -and (Test-Paths)) 'language and junctions'
   if($off){$out=& $setup;if($LASTEXITCODE){throw "Re-enable $out"}}else{Check ((Get-FileHash $auto).Hash -eq $lnk) 'startup preserved'}
+  if($version -eq '1.0.0'){Check (Test-Path $hook) 'GitGuard active after enable'}
   Run-Handler Hide "$desk\My Atlas"
   Run-Handler Show "$ws\Archive\Atlas"
   Run-Handler History "$ws\Archive\Atlas"
   Check ((Has-Watcher) -and (Test-Paths)) 'new Show, Hide, History'
-  if(!$off -and $version -in '1.1.0-beta.3','1.1.0-beta.4'){
+  if(!$off -and $version -in '1.0.0','1.1.0-beta.3','1.1.0-beta.4'){
    [IO.File]::WriteAllText("$app\Places.ps1",'broken')
    Check ((& $setup inspect) -eq "repair|$releaseName") 'damage detected'
    $out=& $setup repair

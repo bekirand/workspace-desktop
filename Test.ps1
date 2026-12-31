@@ -112,8 +112,15 @@ Check-WD (@(Get-ChildItem $x -Filter '*.damaged-*').Count -eq 2) 'JSON recovery'
 
 $repo="$r\Archive\Repo"
 [void][IO.Directory]::CreateDirectory("$repo\inner")
-git init -q "$repo"
-if($LASTEXITCODE){throw 'git'}
+# Windows PowerShell drops empty GIT_CONFIG_VALUE_* entries when spawning Git.
+$init=[Diagnostics.ProcessStartInfo]::new((Get-Command git.exe).Source,('init -q "'+$repo+'"'))
+$init.UseShellExecute=$false
+$init.EnvironmentVariables['GIT_CONFIG_COUNT']='0'
+$init.EnvironmentVariables['GIT_CONFIG_GLOBAL']='NUL'
+$init.EnvironmentVariables['GIT_CONFIG_NOSYSTEM']='1'
+$proc=[Diagnostics.Process]::Start($init)
+$proc.WaitForExit()
+if($proc.ExitCode){throw 'git'}
 Invoke-WD Show "$repo\inner"
 [IO.Directory]::Move("$repo\inner","$repo\renamed")
 Start-Sleep -Milliseconds 1800

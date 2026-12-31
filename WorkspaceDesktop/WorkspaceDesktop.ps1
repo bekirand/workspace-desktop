@@ -16,7 +16,7 @@ function Read-LinkTarget($Link){
 }
 function Get-WorkspaceLinks {
  foreach($entry in Get-ChildItem -LiteralPath $desk -Force -Directory){
-  if($entry.LinkType -ne 'Junction'){continue}
+  if($entry.LinkType -ne 'Junction' -or $entry.Name -match '^WD-Probe-[a-f0-9]{32}$'){continue}
   $t=@($entry.Target)[0]
   if($t -and $t.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){
    [pscustomobject]@{Source=(Read-LinkTarget $entry);Icon=$entry;Hidden=[bool]($entry.Attributes -band 2)}
@@ -54,7 +54,12 @@ function Update-WorkspaceMenu {
 }
 $guard=[Threading.Mutex]::new($false,'Local\WorkspaceDesktop_'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 
-$root=[IO.Path]::GetFullPath((Join-Path $HOME 'workspace'))
+$root=if($Action -eq 'LoadIdentity'){$Folder}else{Get-WDStorage $PSScriptRoot}
+if($Action -ne 'LoadIdentity'){
+ for($ancestor=$root;$ancestor;$ancestor=[IO.Path]::GetDirectoryName($ancestor)){
+  if(![IO.Directory]::Exists($ancestor) -or ([IO.File]::GetAttributes($ancestor) -band 1024)){throw ($ui.Missing -f $ancestor)}
+ }
+}
 $desk=[Environment]::GetFolderPath('DesktopDirectory')
 $historyFile=Join-Path $PSScriptRoot 'History.json'
 function Write-Problem($message){
@@ -85,11 +90,13 @@ function Restore-Name($leaf,$src){
  New-HiddenAlias $dest $src
 }
 function New-HiddenAlias($dest,$src){
- $tmp=Join-Path $PSScriptRoot ('pending-'+[guid]::NewGuid().ToString('N'))
+ # Rename the junction on its own volume, even when the target is on another disk.
+ $stageDir=[IO.Path]::GetDirectoryName($dest)
+ $tmp=Join-Path $stageDir ('pending-'+[guid]::NewGuid().ToString('N'))
  try{
   # PowerShell воспринимает скобки в Target как шаблон.
-  $null=New-Item -ItemType Junction -Path $tmp -Target $root
-  [WorkspaceIdentity]::Point($tmp,$root,$src)
+  $null=New-Item -ItemType Junction -Path $tmp -Target $PSScriptRoot
+  [WorkspaceIdentity]::Point($tmp,$PSScriptRoot,$src)
   $check=Get-Item -LiteralPath $tmp -Force
   if((Read-LinkTarget $check) -ne $src){throw $ui.WrongTarget}
   & "$env:WINDIR\System32\attrib.exe" +H $tmp /L | Out-Null
@@ -97,7 +104,7 @@ function New-HiddenAlias($dest,$src){
   [IO.Directory]::Move($tmp,$dest)
  }finally{
   $staged=Get-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-  if($staged -and $staged.FullName -ceq $tmp -and $staged.LinkType -eq 'Junction' -and @($staged.Target)[0] -in @($src,$root) -and [IO.Path]::GetDirectoryName($tmp) -ceq $PSScriptRoot){[IO.Directory]::Delete($tmp,$false)}
+  if($staged -and $staged.FullName -ceq $tmp -and $staged.LinkType -eq 'Junction' -and @($staged.Target)[0] -in @($src,$PSScriptRoot) -and [IO.Path]::GetDirectoryName($tmp) -ceq $stageDir){[IO.Directory]::Delete($tmp,$false)}
  }
 
 }
@@ -265,7 +272,7 @@ function Sync-Originals($savedLinks){
  }
  foreach($top in [IO.Directory]::EnumerateDirectories($root)){
   try{
-   if([IO.File]::GetAttributes($top) -band 1024){continue}
+   if([IO.Path]::GetFileName($top) -match '^WD-Probe-[a-f0-9]{32}$' -or ([IO.File]::GetAttributes($top) -band 1024)){continue}
    Add-FolderRecord $top
    foreach($sub in [IO.Directory]::EnumerateDirectories($top)){
     if([IO.Path]::GetFileName($sub) -notmatch '^(\.|node_modules$|__pycache__$|venv$)'){Add-FolderRecord $sub}
@@ -350,6 +357,7 @@ function Sync-History {
   while($null -ne ($move=$queue.Next())){
    $from=$move.OldName
    $to=$move.Name
+   if($from -match '^pending-[a-f0-9]{32}$' -or $to -match '^held-[a-f0-9]{32}$'){continue}
    if(!$known.ContainsKey($from) -or !$all.ContainsKey($from)){continue}
    $src=$known[$from]
    $known.Remove($from)
@@ -448,7 +456,8 @@ public sealed class DesktopChangeQueue : IDisposable {
  }
 }
 
-$pendingFile=Join-Path $PSScriptRoot 'Update.pending'
+$moveFile=Join-Path $PSScriptRoot 'Move.pending'
+$pendingFile=if([IO.File]::Exists($moveFile)){$moveFile}else{Join-Path $PSScriptRoot 'Update.pending'}
 if($Action -eq 'Validate'){
  try{
   . (Join-Path $PSScriptRoot 'Places.ps1')
@@ -472,8 +481,8 @@ try {
  }
  try{$locked=$guard.WaitOne(15000)}catch [Threading.AbandonedMutexException]{$locked=$true}
  if(!$locked){Fail $ui.Processing}
+ if([IO.File]::Exists($moveFile) -or (Get-WDStorage $PSScriptRoot) -ne $root){Fail $ui.Pending}
  $clicked=$null
- $root=[IO.Path]::GetFullPath((Join-Path $HOME 'workspace'))
  $desk=[Environment]::GetFolderPath('DesktopDirectory')
  Sync-History
  if($Action -eq 'Sync'){Update-WorkspaceMenu;exit 0}

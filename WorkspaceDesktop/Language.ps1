@@ -20,6 +20,12 @@ function Get-WDWindowsLanguage {
 function Get-WDStrings([ValidateSet('auto','ru','en')]$Mode,[string]$WindowsLanguage=(Get-WDWindowsLanguage)){
  $index=if($Mode -eq 'ru' -or ($Mode -eq 'auto' -and $WindowsLanguage -eq 'ru')){0}else{1}
  $pairs=@{
+  ResumeMove=@('Закройте проекты, подключите оба диска и снова запустите этот установщик для завершения переноса.', 'Close projects, connect both drives and reopen this installer to finish moving storage.')
+  CopyMismatch=@('Не удалось проверить копию. Сохранены обе папки. Проверьте {0}', 'Could not verify the copy. Both folders were retained. Check {0}')
+  MoveDone=@('Хранилище перенесено в {0}. Старый путь {1} работает через скрытую ссылку NTFS Junction.', 'Storage moved to {0}. A hidden NTFS junction keeps {1} accessible.')
+  MoveBackup=@('Исходные данные сохранены в {0}. Не изменяйте резервную копию.', 'Original data retained at {0}. Leave the backup unchanged.')
+  GuardMismatch=@('Проверьте регистрацию GitGuard в Проводнике.','Check GitGuard registration in Explorer.')
+  GuardGit=@('Для GitGuard установите Git for Windows в Program Files или отключите GitGuard.','Install Git for Windows in Program Files or turn off GitGuard.')
   ProbeWrite=@('Запись временных файлов','Temporary file access')
   ProbeError=@('Проверка не пройдена ({0}). Проверьте права и компоненты Windows. {1}','Check failed ({0}). Check folder permissions and Windows components. {1}')
   ProbeOK=@('Проверка совместимости пройдена. Windows x64, PowerShell 5.1, Проводник, запись, NTFS File ID, Junction и атрибуты работают. Программа пока не установлена.','Compatibility checks passed. Windows x64, PowerShell 5.1, Explorer, write access, NTFS file IDs, junctions and attributes work. No installation found.')
@@ -50,7 +56,9 @@ function Get-WDStrings([ValidateSet('auto','ru','en')]$Mode,[string]$WindowsLang
   Existing=@("Обнаружена существующая установка. Перезапись отменена.`n{0}", "An installation already exists. Nothing was overwritten.`n{0}")
   RequiresPS=@('Нужен Windows PowerShell 5.1 с разрешённым выполнением локальных скриптов.', 'Windows PowerShell 5.1 must be allowed to run local scripts.')
   SystemFolders=@('Не удалось определить системные папки.', 'Could not locate the Windows folders.')
-  Volume=@('Нужен один локальный том NTFS для профиля, workspace, рабочего стола и LocalAppData.', 'Your profile, workspace, Desktop and LocalAppData must share one local NTFS volume.')
+  Volume=@('Для хранилища, рабочего стола и LocalAppData нужны локальные несъёмные диски NTFS.', 'Storage, Desktop and LocalAppData require fixed local NTFS drives.')
+  Storage=@('Выберите отдельную папку для проектов вне рабочего стола, системных папок и OneDrive. Корень диска и ссылки не подходят.', 'Choose a dedicated project folder outside Desktop, system folders and OneDrive. Drive roots and links are unsupported.')
+  Interrupted=@('Установка прервана. Запустите установщик той же сборки и выберите «Продолжить».', 'Setup was interrupted. Reopen this build and select Continue.')
   Cloud=@('Рабочий стол синхронизируется с OneDrive. Установка остановлена для защиты синхронизируемых папок.', 'OneDrive syncs this desktop. Setup stopped to protect the synced folders.')
   Redirect=@('Проверьте перенаправление рабочего стола и расположение workspace.', 'Check desktop redirection and the location of workspace.')
   StartupTaken=@('Имя занято. {0}', 'This name is taken: {0}')
@@ -120,7 +128,7 @@ function Get-WDStrings([ValidateSet('auto','ru','en')]$Mode,[string]$WindowsLang
   No=@('Нет', 'No')
   Lang=@('Язык', 'Language')
   Auto=@('Авто (Windows)', 'Auto (Windows)')
-  Saved=@('Язык изменён. Откройте меню заново.', 'Language saved. Reopen the context menu.')
+  Saved=@('Настройки сохранены. Откройте меню заново.', 'Settings saved. Reopen the context menu.')
   WrongTarget=@('Ссылка ведёт не к той папке.', 'Unexpected link target.')
   FlagFailed=@('Не удалось скрыть ссылку.', 'Could not hide the link.')
   InvalidRoot=@('Недопустимый корень workspace.', 'Invalid workspace root.')
@@ -169,4 +177,21 @@ function Set-WDLanguage($Directory,[ValidateSet('auto','ru','en')]$Mode){
    throw
   }finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}
  }finally{if($held){$lock.ReleaseMutex()};$lock.Dispose()}
+}
+
+function Assert-WDPath([string]$value){
+ if($value -notmatch '^[a-z]:\\[^\\]' -or $value.Substring(2) -match '[:*?"<>|/\x00-\x1f]|[ .](\\|$)|\\$' -or
+    [IO.Path]::GetFullPath($value) -ne $value){throw $ui.Storage}
+}
+function Get-WDStorage([string]$dir){
+ foreach($leaf in 'Install.pending','Installed-WD1.json','Disabled-WD1.json'){
+  $path=[IO.Path]::Combine($dir,$leaf)
+  if(![IO.File]::Exists($path)){continue}
+  if([IO.File]::GetAttributes($path) -band 1024){throw $ui.Storage}
+  $state=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))
+  if($state.App -ne $dir -or $state.Workspace -isnot [string]){throw $ui.Storage}
+  Assert-WDPath $state.Workspace
+  return $state.Workspace
+ }
+ return (Join-Path $HOME 'workspace')
 }

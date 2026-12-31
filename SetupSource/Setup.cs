@@ -10,11 +10,11 @@ using System.Diagnostics;
 using System.Threading;
 [assembly:AssemblyCompany("@bekirand")]
 [assembly:AssemblyCopyright("Copyright (c) 2026 @bekirand")]
-[assembly:AssemblyInformationalVersion("1.0.0")]
+[assembly:AssemblyInformationalVersion("1.1.0")]
 [assembly:AssemblyProduct("Workspace Desktop")]
 [assembly:AssemblyTitle("Workspace Desktop")]
 [assembly:AssemblyDescription("Workspace Desktop per-user setup")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
 class Setup : Form {
  const string brand="Workspace Desktop";
  static readonly string release=((AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(Setup).Assembly,typeof(AssemblyInformationalVersionAttribute))).InformationalVersion;
@@ -44,21 +44,24 @@ class Setup : Form {
 #endif
  }
  ActionButton go,cancel;
- CheckBox pin;
+ CheckBox pin,gitGuard;
  bool busy,remove;
- string app;
- static string[] files={"LICENSE","Install.ps1","WorkspaceDesktop.ps1","Places.ps1","Language.ps1","Upgrade.ps1"};
+ string app,storage=WorkspacePath();
+ ActionButton browse;
+ static string[] files={"LICENSE","Install.ps1","WorkspaceDesktop.ps1","Places.ps1","Language.ps1","Upgrade.ps1","GitGuard.ps1","GitGuard8.dll","GitInspect.exe"};
  static string path(Environment.SpecialFolder f){return Environment.GetFolderPath(f);}
- static string Run(bool uninstall,bool quick,string mode,bool languageOnly,string operation,Action<string[]> progress=null){
+ static string Run(bool uninstall,bool quick,string mode,bool languageOnly,string operation,Action<string[]> progress=null,string guard="keep",string storage=null,Action<string> readStorage=null){
   string tmp=Path.Combine(Path.GetTempPath(),"WorkspaceSetup-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(tmp);
   try{
+   string selection=Path.Combine(tmp,"selection.txt");
+   if(storage!=null)File.WriteAllText(selection,storage);
    foreach(string file in files){
     using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(file))
     using(var output=new FileStream(Path.Combine(tmp,file),FileMode.CreateNew,FileAccess.Write)){input.CopyTo(output);}
    }
    var start=new ProcessStartInfo(Path.Combine(path(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe"),
-   "-NoProfile -NoLogo -STA -NonInteractive -ExecutionPolicy RemoteSigned -File \""+Path.Combine(tmp,"Install.ps1")+"\""+(uninstall?" -Remove":"")+(quick?" -Pin":"")+" -Language "+mode+(languageOnly?" -LanguageOnly":"")+" -Operation "+operation);
+   "-NoProfile -NoLogo -STA -NonInteractive -ExecutionPolicy RemoteSigned -File \""+Path.Combine(tmp,"Install.ps1")+"\""+(uninstall?" -Remove":"")+(quick?" -Pin":"")+" -Language "+mode+(languageOnly?" -LanguageOnly":"")+" -Operation "+operation+" -GitGuard "+guard);
    if(!File.Exists(start.FileName))throw new FileNotFoundException(IsRussian(mode)?"Для установки нужен Windows PowerShell 5.1.":"Setup requires Windows PowerShell 5.1.");
    start.WorkingDirectory=tmp;start.UseShellExecute=false;start.CreateNoWindow=true;
    using(var p=Process.Start(start)){
@@ -76,11 +79,12 @@ class Setup : Form {
     }while(true);
     string log=Path.Combine(tmp,"result.txt");
     string result=File.Exists(log)?File.ReadAllText(log):IsRussian(mode)?"Не удалось выполнить локальный установщик. Проверьте доступность Windows PowerShell 5.1 и ограничения политик.":"Could not run setup. Check Windows PowerShell 5.1 and your script execution policy.";
-    if(p.ExitCode!=0)throw new Exception(result);
+    if(p.ExitCode!=0 || !File.Exists(log))throw new Exception(result);
+    if(readStorage!=null)readStorage(File.ReadAllText(selection));
     return result;
    }
   }finally{
-   try{foreach(var file in files)File.Delete(Path.Combine(tmp,file));File.Delete(Path.Combine(tmp,"result.txt"));File.Delete(Path.Combine(tmp,"steps.txt"));Directory.Delete(tmp,false);}catch{}
+   try{File.Delete(Path.Combine(tmp,"selection.txt"));foreach(var file in files)File.Delete(Path.Combine(tmp,file));File.Delete(Path.Combine(tmp,"result.txt"));File.Delete(Path.Combine(tmp,"steps.txt"));Directory.Delete(tmp,false);}catch{}
   }
  }
  static Color Hex(string code){return ColorTranslator.FromHtml("#"+code);}
@@ -188,7 +192,7 @@ class Setup : Form {
   remove=File.Exists(Path.Combine(app,"Installed-WD1.json"));
   if(Directory.Exists(app)){
    try{
-    string[] info=Run(false,false,ReadMode(app),false,"inspect").Split('|');
+    string[] info=Run(false,false,ReadMode(app),false,"inspect",readStorage:value=>storage=value).Split('|');
     plan=info[0];previous=info[1];
    }catch{plan="unknown";}
   }
@@ -236,8 +240,11 @@ class Setup : Form {
     g.DrawPolygon(p,new Point[]{new Point(14,15),new Point(21,15),new Point(24,18),new Point(32,18),new Point(32,29),new Point(14,29)});
     g.DrawLine(p,14,20,32,20);}
   };
+  browse=ButtonAt(body,496,120,124,false,ChooseStorage);
   pin=new CheckBox{Checked=true,ForeColor=ink,Font=Face(14),Bounds=new Rectangle(33,171,582,30)};
   body.Controls.Add(pin);
+  gitGuard=new CheckBox{Checked=File.Exists(Path.Combine(app,"GitGuard.txt")),ForeColor=ink,Font=Face(14),Bounds=new Rectangle(33,166,584,28)};
+  body.Controls.Add(gitGuard);
   details=Caption(body,30,207,594,81,14,false,muted);
   footer=new Panel{Bounds=new Rectangle(0,296,652,80),BackColor=soft};
   footer.Paint+=(s,e)=>{using(var p=new Pen(edge))e.Graphics.DrawLine(p,0,0,652,0);};body.Controls.Add(footer);
@@ -270,8 +277,34 @@ class Setup : Form {
   Disposed+=(s,e)=>{hint.Dispose();if(mark!=null)mark.Dispose();};
  }
  bool finished;
+ string moveTarget;
+ void ChooseStorage(object sender,EventArgs e){
+  using(var picker=new FolderBrowserDialog()){
+   picker.Description=Ru?"Выберите или создайте папку для хранения оригиналов проектов.":"Choose or create a folder for the original project folders.";
+   if(remove)picker.Description=Ru?"Выберите родительскую папку. Далее укажите имя нового хранилища.":"Choose a parent folder. Next, name the new storage folder.";
+   picker.SelectedPath=Directory.Exists(storage)?storage:Path.GetDirectoryName(storage);
+   if(picker.ShowDialog(this)!=DialogResult.OK)return;
+   if(remove){
+    string name=Microsoft.VisualBasic.Interaction.InputBox(Ru?"Имя новой папки для оригиналов проектов":"New folder name for your original projects",brand,Path.GetFileName(storage));
+    if(name.Length==0)return;
+    if(name.Trim()!=name || name.EndsWith(".") || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0){
+     MessageBox.Show(this,Ru?"Укажите допустимое имя папки.":"Enter a valid folder name.",brand);return;
+    }
+    string dest=Path.Combine(picker.SelectedPath,name);
+    if(Directory.Exists(dest)||File.Exists(dest)){
+     MessageBox.Show(this,Ru?"Путь занят. Выберите новое имя.":"That path exists. Choose a new name.",brand);return;
+    }
+    string warning=Ru?"Закройте проекты, окна истории и приостановите синхронизацию. Не меняйте файлы до завершения переноса.\n\nСтарый путь останется скрытой ссылкой. При смене диска исходная папка сохранится как резервная копия. Потребуется место для всех файлов. Новая копия доступна вам, администраторам и системе. Особые разрешения не переносятся.\n\nПеренести хранилище?":"Close projects and history windows and pause sync. Do not edit files until the move finishes.\n\nThe old path will remain a hidden junction. Moving across drives keeps the original as a backup and requires space for a full copy. Access is limited to you, administrators and SYSTEM. Custom permissions are not copied.\n\nMove storage?";
+    if(MessageBox.Show(this,storage+"\n→ "+dest+"\n\n"+warning,brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+    moveTarget=dest;Begin(browse,EventArgs.Empty);return;
+   }
+   storage=picker.SelectedPath;
+   route.Text=storage;
+   hint.SetToolTip(route,storage);
+  }
+ }
  void Home(){
-  stage.Hide();body.Show();language.Enabled=plan!="recover";
+  stage.Hide();body.Show();language.Enabled=plan!="recover" && plan!="continue";
   CancelButton=cancel;AcceptButton=remove?save:go.Visible?go:null;
  }
  void Localize(){
@@ -283,7 +316,11 @@ class Setup : Form {
   details.Text="";
   bool install=plan=="install";
   pin.Visible=install;
-  route.Text=WorkspacePath();
+  browse.Visible=install || remove;
+  browse.Text=ru?"Обзор…":"Browse…";
+  if(remove)browse.Text=ru?"Перенести…":"Move…";
+  route.Width=browse.Visible?452:588;
+  route.Text=storage;
   hint.SetToolTip(route,route.Text);
   go.Visible=plan!="unknown" && plan!="newer";
   go.Primary=!remove;
@@ -292,7 +329,11 @@ class Setup : Form {
   cancel.Left=remove?322:344;
   save.Visible=remove;
   repair.Visible=plan=="same";
-  if(plan=="update" || plan=="repair"){
+  if(plan=="finishmove"){
+   heading.Text=ru?"Завершить перенос?":"Finish moving storage?";
+   intro.Text=ru?"Перенос прервался. Закройте проекты и подключите оба диска. Нажмите «Продолжить», чтобы восстановить привязки.":"The move was interrupted. Close projects and connect both drives. Choose Continue to restore links.";
+   go.Text=ru?"Продолжить":"Continue";
+  }else if(plan=="update" || plan=="repair"){
    bool fix=plan=="repair";
    heading.Text=fix?(ru?"Восстановить файлы?":"Repair installation?"):(ru?"Доступно обновление":"Update available");
    intro.Text=fix?(ru?"Файлы программы изменены или отсутствуют. Установщик сохранит копию и заменит их файлами этой версии.":"Program files are missing or modified. Setup will back them up and restore this version."):
@@ -300,6 +341,10 @@ class Setup : Form {
     (resume?(ru?"Интеграция останется отключённой.":"Integration will stay disabled."):(ru?"Обработчик будет перезапущен.":"The watcher will restart."));
    details.Text=ru?"Закройте окна истории. Установщик сохранит резервную копию программы и настроек. При ошибке изменения будут отменены. Папки проектов не копируются.":"Close any history windows. Setup will back up the program and settings and roll back on failure. Project folders are not copied.";
    go.Text=fix?repair.Text:(ru?"Обновить":"Update");
+  }else if(plan=="continue"){
+   heading.Text=ru?"Завершить установку?":"Finish interrupted setup?";
+   intro.Text=ru?"Установка прервалась. Продолжим с выбранным хранилищем и прежними настройками. Папки проектов останутся на месте.":"Setup stopped before it finished. Continue with the saved storage folder and settings. Your projects will stay in place.";
+   go.Text=ru?"Продолжить":"Continue";
   }else if(plan=="recover"){
    heading.Text=ru?"Обновление прервано":"Update interrupted";
    intro.Text=ru?"Верните предыдущую установку из сохранённой копии. Затем повторите обновление.":"Restore the previous installation from the backup, then retry the update.";
@@ -311,8 +356,8 @@ class Setup : Form {
    go.Visible=false;
   }else if(remove){
    heading.Text=ru?"Настройки Workspace Desktop":"Workspace Desktop settings";
-   intro.Text=ru?"Выберите язык и нажмите «Сохранить язык». Меню Проводника и история расположений обновятся без переустановки.":"Choose a language and click Save language. This updates Explorer commands and location history without reinstalling.";
-   details.Text=ru?"Кнопка «Отключить» убирает команды Проводника и автозапуск. Проекты, значки и история сохранятся. Восстановление путей остановится до повторного включения.":"Disable removes the Explorer commands and turns off the watcher and its automatic startup. Projects, icons and history stay in place. Path recovery stops until you enable integration again.";
+   intro.Text=ru?"Настройте язык и проверку Git для папок в workspace. Для GitGuard нужен Git for Windows.":"Choose a language and Git checks for workspace folders. GitGuard requires Git for Windows.";
+   details.Text=ru?"Отключение остановит восстановление путей и проверки Git. Папки и история сохранятся.":"Disabling stops path recovery and Git checks. Folders and history are preserved.";
    go.Text=ru?"Отключить":"Disable";
   }else if(resume){
    heading.Text=ru?"Включить интеграцию?":"Enable integration?";
@@ -320,23 +365,30 @@ class Setup : Form {
    details.Text=ru?"Имена папок и видимость значков сохранятся.":"Folder names and desktop icon visibility will stay the same.";
    go.Text=ru?"Включить":"Enable";
   }else{
-   heading.Text=ru?"Папки на рабочем столе":"Projects on your desktop";
-   intro.Text=ru?"Выбирайте в Проводнике, какие папки показывать на рабочем столе. Когда значок скрыт, путь к файлам продолжает работать.":"Choose which folders appear on your desktop from File Explorer. Hide an icon whenever you like. The path to your files stays available.";
-   details.Text=ru?"Установщик добавит ярлык «00. Workspace», команды Проводника и фоновый процесс при входе в Windows. При переносе папки скрытая ссылка сохранит прежний путь.":"Setup adds the 00. Workspace shortcut, Explorer commands and a watcher at sign-in. When you move a tracked folder, a hidden link keeps its old path available.";
+   heading.Text=ru?"Где хранить проекты?":"Where will you keep your projects?";
+   intro.Text=ru?"Выберите общую папку для проектов. В ней будут храниться оригиналы. На рабочем столе можно показывать и скрывать ссылки на них.":"Choose a home for your project folders. The originals stay here. You can show or hide links to them on your desktop.";
+   details.Text=(ru?"Программа устанавливается отдельно в ":"The app installs separately in ")+app+Environment.NewLine+(ru?"Для GitGuard нужен Git for Windows.":"GitGuard requires Git for Windows.");
+   hint.SetToolTip(details,details.Text);
    go.Text=ru?"Установить":"Install";
   }
   if(plan=="update" && previous==release)intro.Text=(ru?"Новая сборка версии ":"New build of version ")+release+"\n"+(resume?(ru?"Интеграция останется отключённой.":"Integration will stay disabled."):(ru?"Фоновый процесс будет перезапущен.":"The watcher will restart."));
-  pin.Text=ru?"Закрепить workspace в быстром доступе":"Pin workspace to Quick Access";
-  if(!install){details.Top=178;details.Height=66;}
-  else{details.Top=207;details.Height=81;}
+  pin.Text=ru?"Закрепить выбранную папку в быстром доступе":"Pin the selected folder to Quick Access";
+  gitGuard.Visible=install || plan=="update" || plan=="same" || plan=="repair";
+  gitGuard.Text=ru?"GitGuard — предупреждать о рисках Git в Проводнике":"GitGuard — warn about Git risks in Explorer";
+  hint.SetToolTip(gitGuard,ru?"Для доверенных проектов в workspace. Нужен Git for Windows.":"For trusted projects in workspace. Requires Git for Windows.");
+  pin.SetBounds(33,163,582,26);
+  gitGuard.Top=install?189:165;
+  details.Top=install?218:194;
+  details.Height=install?76:plan=="same"?48:99;
   cancel.Text=ru?"Отмена":"Cancel";
-  save.Text=ru?"Сохранить язык":"Save language";
+  save.Text=ru?"Сохранить":"Save settings";
  }
 
  bool Ru{get{return IsRussian(modes[language.SelectedIndex]);}}
  string StageName(string key){
   bool ru=Ru;
   switch(key){
+   case "copy":return ru?"Копирование проектов":"Copying projects";
    case "system":return ru?"Windows, PowerShell и Проводник":"Windows, PowerShell and Explorer";
    case "access":return ru?"Доступ к папкам":"Folder permissions";
    case "identity":return ru?"Идентификаторы папок NTFS":"NTFS folder identity";
@@ -417,7 +469,7 @@ class Setup : Form {
  }
  void OpenWorkspace(object sender,EventArgs e){
   try{
-   string dir=WorkspacePath();
+   string dir=storage;
    if(!Directory.Exists(dir))throw new DirectoryNotFoundException(dir);
    Process.Start(new ProcessStartInfo(dir){UseShellExecute=true});Close();
   }catch(Exception ex){MessageBox.Show(this,ex.Message,brand,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
@@ -426,17 +478,20 @@ class Setup : Form {
   if(busy)return;
   bool check=sender==diagnose,only=sender==save,disable=remove && sender==go;
   string mode=modes[language.SelectedIndex];
-  string operation=check?"diagnose":sender==repair?"repair":(plan=="install"||plan=="same"?"normal":plan);
+  string operation=sender==browse?"move":check?"diagnose":sender==repair?"repair":(plan=="install"||plan=="same"?"normal":plan);
   bool ru=Ru;
   if(sender==repair && MessageBox.Show(this,ru?"Сохранить копию и восстановить файлы программы?":"Back up and reinstall the program files?",brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  string choice=gitGuard.Checked?"on":"off";
   bool quick=!check && pin.Checked && plan=="install";
-  string caption=check?(ru?"Диагностика":"Diagnostics"):only?(ru?"Сохранение языка":"Saving language"):disable?(ru?"Отключение":"Disabling integration"):operation=="update"?(ru?"Обновление":"Updating"):operation=="repair"||operation=="recover"?(ru?"Восстановление":"Restoring"):resume?(ru?"Включение":"Enabling integration"):(ru?"Установка":"Installing");
+  string caption=check?(ru?"Диагностика":"Diagnostics"):only?(ru?"Сохранение настроек":"Saving settings"):disable?(ru?"Отключение":"Disabling integration"):operation=="update"?(ru?"Обновление":"Updating"):operation=="repair"||operation=="recover"?(ru?"Восстановление":"Restoring"):resume?(ru?"Включение":"Enabling integration"):(ru?"Установка":"Installing");
+  bool moving=operation=="move" || operation=="finishmove";
+  if(moving)caption=ru?"Перенос хранилища":"Moving storage";
   HomeStage(check,caption);
   ThreadPool.QueueUserWorkItem(delegate{
    string msg;bool ok=true;
-   try{msg=Run(disable,quick,mode,only,operation,list=>BeginInvoke((MethodInvoker)delegate{Progress(list,false,true);}));}
+   try{msg=Run(disable,quick,mode,only,operation,list=>BeginInvoke((MethodInvoker)delegate{Progress(list,false,true);}),choice,operation=="move"?moveTarget:storage);}
    catch(Exception ex){msg=ex.Message;ok=false;}
-   BeginInvoke((MethodInvoker)delegate{Complete(msg,ok,!only && !disable && !check && !((operation=="update" || operation=="repair") && resume) && operation!="recover");});
+   BeginInvoke((MethodInvoker)delegate{if(ok && operation=="move"){storage=moveTarget;route.Text=storage;}Complete(msg,ok,!moving && !only && !disable && !check && !((operation=="update" || operation=="repair") && resume) && operation!="recover");});
   });
  }
 
@@ -461,8 +516,8 @@ class Setup : Form {
     }
    }
    string action=args.Length>0?args[0]:"normal";
-   if(Array.IndexOf(new[]{"inspect","update","repair","recover","diagnose"},action)<0)action="normal";
-   Console.WriteLine(Run(args.Length>0 && args[0]=="remove",false,mode,args.Length>0 && args[0]=="language",action));return 0;
+   if(Array.IndexOf(new[]{"move","finishmove","continue","inspect","update","repair","recover","diagnose"},action)<0)action="normal";
+   Console.WriteLine(Run(args.Length>0 && args[0]=="remove",false,mode,args.Length>0 && args[0]=="language",action,null,args.Length>2?args[2]:"keep",args.Length>3?args[3]:null));return 0;
   }catch(Exception ex){Console.WriteLine(ex.Message);return 1;}
 #else
   bool first;
